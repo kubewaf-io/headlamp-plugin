@@ -56,7 +56,9 @@ export function AllowedNamespacesPanel({
               <TableRow key={namespace.name}>
                 <TableCell>{namespace.name}</TableCell>
                 <TableCell>
-                  <StatusLabel status={allowed ? 'success' : ''}>{allowed ? 'Yes' : 'No'}</StatusLabel>
+                  <StatusLabel status={allowed ? 'success' : ''}>
+                    {allowed ? 'Yes' : 'No'}
+                  </StatusLabel>
                 </TableCell>
               </TableRow>
             );

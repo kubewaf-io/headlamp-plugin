@@ -9,10 +9,23 @@
  */
 
 import { namespaceMayUse, namespacesThatMayUse } from './access';
-import { decodeMatches, joinParts, logRows, parseLogText, parseSummary, queryUnescape } from './blocklog';
+import {
+  decodeMatches,
+  joinParts,
+  logRows,
+  parseLogText,
+  parseSummary,
+  queryUnescape,
+} from './blocklog';
 import { conditionTone, failingConditions, findCondition } from './conditions';
 import { podRole, rankPods } from './dataplane';
-import { buildExclusion, draftErrors, exclusionYaml, isProtectedRule, suggestExclusionName } from './exclusion';
+import {
+  buildExclusion,
+  draftErrors,
+  exclusionYaml,
+  isProtectedRule,
+  suggestExclusionName,
+} from './exclusion';
 import { indexObjects, KubeBody } from './objects';
 import { resolvePolicy } from './resolve';
 import { selectorMatches } from './selector';
@@ -27,10 +40,16 @@ describe('label selectors', () => {
   it('follows In, NotIn, Exists, and DoesNotExist', () => {
     const labels = { team: 'store' };
     expect(
-      selectorMatches({ matchExpressions: [{ key: 'team', operator: 'In', values: ['store'] }] }, labels)
+      selectorMatches(
+        { matchExpressions: [{ key: 'team', operator: 'In', values: ['store'] }] },
+        labels
+      )
     ).toBe(true);
     expect(
-      selectorMatches({ matchExpressions: [{ key: 'missing', operator: 'NotIn', values: ['a'] }] }, labels)
+      selectorMatches(
+        { matchExpressions: [{ key: 'missing', operator: 'NotIn', values: ['a'] }] },
+        labels
+      )
     ).toBe(true);
     expect(
       selectorMatches({ matchExpressions: [{ key: 'team', operator: 'Exists' }] }, labels)
@@ -171,7 +190,9 @@ describe('block log', () => {
     expect(decodeMatches(matches)).toEqual([
       { id: '921230', severity: 'warning', variable: 'REQUEST_HEADERS:range' },
     ]);
-    const encoded = encodeURIComponent('.980100/notice:TX:score~921230/warning:REQUEST_HEADERS:range~');
+    const encoded = encodeURIComponent(
+      '.980100/notice:TX:score~921230/warning:REQUEST_HEADERS:range~'
+    );
     expect(decodeMatches(encoded)).toEqual([
       { id: '921230', severity: 'warning', variable: 'REQUEST_HEADERS:range' },
     ]);
@@ -211,7 +232,13 @@ describe('block log', () => {
     });
 
     const joined = joinParts([
-      { schema: 'v2', part: 980100, event: 'kubewaf.detect', action: 'detect', policy_kind: 'WAFPolicy' },
+      {
+        schema: 'v2',
+        part: 980100,
+        event: 'kubewaf.detect',
+        action: 'detect',
+        policy_kind: 'WAFPolicy',
+      },
       { schema: 'v2', part: 980121, policy: 'shop/storefront' },
       { schema: 'v2', part: 980130, method: 'GET', path: '/catalog/item' },
       { schema: 'v2', part: 980140, matches },
@@ -268,7 +295,9 @@ describe('exclusion draft', () => {
     expect(draftErrors({ ...base, scope: 'rule', ruleId: 949110 })).toEqual([
       expect.stringContaining('protected'),
     ]);
-    expect(draftErrors({ ...base, scope: 'variable', variable: 'ARGS' })[0]).toContain('collection:key');
+    expect(draftErrors({ ...base, scope: 'variable', variable: 'ARGS' })[0]).toContain(
+      'collection:key'
+    );
     expect(suggestExclusionName('921230', 'path')).toBe('path-921230');
     expect(draftErrors({ ...base, scope: 'rule', name: 'Not_Valid' })).toEqual([
       expect.stringContaining('DNS label'),
@@ -279,7 +308,12 @@ describe('exclusion draft', () => {
 describe('conditions and pods', () => {
   it('treats readiness False and Expired True as failing', () => {
     const conditions = [
-      { type: 'RulesResolved', status: 'False', reason: 'NotFound', message: 'RuleSet shop/missing not found' },
+      {
+        type: 'RulesResolved',
+        status: 'False',
+        reason: 'NotFound',
+        message: 'RuleSet shop/missing not found',
+      },
       { type: 'Ready', status: 'True', reason: 'Ready' },
       { type: 'Expired', status: 'True', reason: 'Expired' },
     ];
@@ -292,7 +326,11 @@ describe('conditions and pods', () => {
   });
 
   it('prefers the policy proxy and still lists other envoy pods', () => {
-    const hints = { gateways: ['edge'], gatewayNamespace: 'shop', proxyNamespace: 'envoy-gateway-system' };
+    const hints = {
+      gateways: ['edge'],
+      gatewayNamespace: 'shop',
+      proxyNamespace: 'envoy-gateway-system',
+    };
     const pods = [
       { name: 'operator', namespace: 'kubewaf', labels: { 'app.kubernetes.io/name': 'kubewaf' } },
       {
@@ -304,7 +342,11 @@ describe('conditions and pods', () => {
           'gateway.envoyproxy.io/owning-gateway-namespace': 'shop',
         },
       },
-      { name: 'envoy-other', namespace: 'other', labels: { 'app.kubernetes.io/component': 'proxy' } },
+      {
+        name: 'envoy-other',
+        namespace: 'other',
+        labels: { 'app.kubernetes.io/component': 'proxy' },
+      },
       { name: 'api', namespace: 'shop', labels: { app: 'api' } },
     ];
     expect(podRole(pods[3], hints)).toBeUndefined();

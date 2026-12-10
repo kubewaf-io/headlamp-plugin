@@ -8,7 +8,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { AllowedNamespaces, NamespaceInfo,namespaceMayUse } from './access';
+import { AllowedNamespaces, NamespaceInfo, namespaceMayUse } from './access';
 import { findCondition } from './conditions';
 import {
   conditionsFromStatus,
@@ -120,7 +120,9 @@ function expandRef(
   const kind = ref.kind ?? '';
   const group = groupForKind(kind);
   if (!group || ref.group !== group) {
-    state.issues.push(`${via}: group ${ref.group || '(empty)'} does not match kind ${kind || '(empty)'}`);
+    state.issues.push(
+      `${via}: group ${ref.group || '(empty)'} does not match kind ${kind || '(empty)'}`
+    );
     return;
   }
   if (setOnly && kind !== 'RuleSet') {

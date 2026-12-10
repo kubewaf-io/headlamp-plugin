@@ -66,7 +66,10 @@ function nameColumn(routeName: string) {
 
 interface ListItem {
   metadata?: { name?: string; namespace?: string };
-  jsonData: { spec?: unknown; status?: { conditions?: unknown; score?: unknown; findings?: unknown } };
+  jsonData: {
+    spec?: unknown;
+    status?: { conditions?: unknown; score?: unknown; findings?: unknown };
+  };
 }
 
 function extraColumns(id: string) {
@@ -92,7 +95,9 @@ function extraColumns(id: string) {
         textColumn('Placement', item => asString(specOf(item.jsonData).placement) || 'AfterCRS'),
         textColumn(
           'Source',
-          item => asString(specOf(item.jsonData).virtualPath) || configMap(specOf(item.jsonData).configMapRef)
+          item =>
+            asString(specOf(item.jsonData).virtualPath) ||
+            configMap(specOf(item.jsonData).configMapRef)
         ),
         readyColumn(),
       ];
@@ -119,7 +124,9 @@ function readyColumn() {
     id: 'ready',
     label: 'Ready',
     getValue: (item: ListItem) => findCondition(conditions(item), 'Ready')?.status ?? '',
-    render: (item: ListItem) => <ConditionStatus condition={findCondition(conditions(item), 'Ready')} />,
+    render: (item: ListItem) => (
+      <ConditionStatus condition={findCondition(conditions(item), 'Ready')} />
+    ),
   };
 }
 

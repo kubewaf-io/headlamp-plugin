@@ -176,11 +176,14 @@ export function LogPanel({
             value={container}
             onChange={event => setContainer(event.target.value)}
           >
-            {containerKey.split('|').filter(Boolean).map(name => (
-              <MenuItem key={name} value={name}>
-                {name}
-              </MenuItem>
-            ))}
+            {containerKey
+              .split('|')
+              .filter(Boolean)
+              .map(name => (
+                <MenuItem key={name} value={name}>
+                  {name}
+                </MenuItem>
+              ))}
           </Select>
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 120 }}>

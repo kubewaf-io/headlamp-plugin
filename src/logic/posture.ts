@@ -129,7 +129,11 @@ export function parseFindings(value: unknown): Finding[] {
   return findings;
 }
 
-export function scoringRules(findings: Finding[], resolved: ResolvedRef[], policy: ScoreResource): ScoringRule[] {
+export function scoringRules(
+  findings: Finding[],
+  resolved: ResolvedRef[],
+  policy: ScoreResource
+): ScoringRule[] {
   const used = new Set<Finding>();
   const winner = crsWinner(findings) ?? onlyOf(resolved, 'CRS');
   const rules: ScoringRule[] = POSTURE.map(rule => {
@@ -204,15 +208,50 @@ const POSTURE: {
   possible: number;
   matches: (reason: string) => boolean;
 }[] = [
-  { id: 'paranoia', name: 'Blocking paranoia', possible: POSTURE_MAX.paranoia, matches: reason => /^paranoia [1-4]$/.test(reason) },
-  { id: 'mode', name: 'Engine mode', possible: POSTURE_MAX.mode, matches: reason => reason === 'Blocking' || reason === 'DetectionOnly' },
-  { id: 'inspection', name: 'Inspection', possible: POSTURE_MAX.inspection, matches: reason => reason === 'Full inspection' || reason === 'RequestOnly inspection' },
-  { id: 'request-body', name: 'Request body access', possible: POSTURE_MAX.requestBody, matches: reason => reason === 'request body access' },
-  { id: 'response-body', name: 'Response body access', possible: POSTURE_MAX.responseBody, matches: reason => reason === 'response body access' },
-  { id: 'baseline', name: 'Baseline RuleSet', possible: POSTURE_MAX.baseline, matches: reason => reason === 'baseline RuleSet applied' },
+  {
+    id: 'paranoia',
+    name: 'Blocking paranoia',
+    possible: POSTURE_MAX.paranoia,
+    matches: reason => /^paranoia [1-4]$/.test(reason),
+  },
+  {
+    id: 'mode',
+    name: 'Engine mode',
+    possible: POSTURE_MAX.mode,
+    matches: reason => reason === 'Blocking' || reason === 'DetectionOnly',
+  },
+  {
+    id: 'inspection',
+    name: 'Inspection',
+    possible: POSTURE_MAX.inspection,
+    matches: reason => reason === 'Full inspection' || reason === 'RequestOnly inspection',
+  },
+  {
+    id: 'request-body',
+    name: 'Request body access',
+    possible: POSTURE_MAX.requestBody,
+    matches: reason => reason === 'request body access',
+  },
+  {
+    id: 'response-body',
+    name: 'Response body access',
+    possible: POSTURE_MAX.responseBody,
+    matches: reason => reason === 'response body access',
+  },
+  {
+    id: 'baseline',
+    name: 'Baseline RuleSet',
+    possible: POSTURE_MAX.baseline,
+    matches: reason => reason === 'baseline RuleSet applied',
+  },
 ];
 
-function postureHint(id: string, reason: string | undefined, earned: number, possible: number): string {
+function postureHint(
+  id: string,
+  reason: string | undefined,
+  earned: number,
+  possible: number
+): string {
   if (earned === possible) {
     return 'This rule is at its maximum.';
   }
@@ -250,7 +289,10 @@ function findingHint(finding: Finding): string {
   if (reason.startsWith('exclusion ') || reason.includes('removes ')) {
     return 'Narrow the exclusion with a target, an exact path, or a method list, or remove it. The reason is the operator formula.';
   }
-  if (reason.startsWith('inbound anomaly threshold') || reason.startsWith('outbound anomaly threshold')) {
+  if (
+    reason.startsWith('inbound anomaly threshold') ||
+    reason.startsWith('outbound anomaly threshold')
+  ) {
     return 'The CRS defaults are inbound 5 and outbound 4. A higher threshold costs points.';
   }
   if (reason.startsWith('sampling percentage')) {
@@ -335,7 +377,10 @@ function refOf(item: ResolvedRef): ScoreResource {
   return { kind: item.kind, namespace: item.namespace, name: item.name };
 }
 
-export function resourceFromReason(reason: string, resolved: ResolvedRef[]): ScoreResource | undefined {
+export function resourceFromReason(
+  reason: string,
+  resolved: ResolvedRef[]
+): ScoreResource | undefined {
   const exclusion = reason.match(/^exclusion ([^/\s]+)\/([^\s]+)/);
   if (exclusion) {
     return { kind: 'Exclusion', namespace: exclusion[1], name: exclusion[2] };

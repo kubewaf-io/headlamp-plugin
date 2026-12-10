@@ -9,7 +9,17 @@
  */
 
 import { Link, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Alert, Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ObjectLink } from '../components/common';
@@ -44,8 +54,8 @@ export function Overview() {
       </Typography>
       {missing.length === KINDS.length && !crds.loading && (
         <Alert severity="info">
-          The kubeWAF CRDs are not installed in this cluster. Lists stay empty until the operator
-          is installed. This page does not invent resources.
+          The kubeWAF CRDs are not installed in this cluster. Lists stay empty until the operator is
+          installed. This page does not invent resources.
         </Alert>
       )}
       {missing.length > 0 && missing.length < KINDS.length && (
@@ -122,13 +132,19 @@ function GradeBoard({ items }: { items: ListedObject[] }) {
   }));
   const unscored = policies.filter(policy => !policy.score).length;
   const lowest = policies
-    .filter((policy): policy is { namespace: string; name: string; score: PostureScore } => Boolean(policy.score))
-    .sort((left, right) => left.score.value - right.score.value || left.name.localeCompare(right.name));
+    .filter((policy): policy is { namespace: string; name: string; score: PostureScore } =>
+      Boolean(policy.score)
+    )
+    .sort(
+      (left, right) => left.score.value - right.score.value || left.name.localeCompare(right.name)
+    );
   return (
     <SectionBox title="Posture grades">
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Grades come from status.score. A policy with no score has not been computed yet.
-        {unscored > 0 ? ` ${unscored} ${unscored === 1 ? 'policy has' : 'policies have'} no score.` : ''}
+        {unscored > 0
+          ? ` ${unscored} ${unscored === 1 ? 'policy has' : 'policies have'} no score.`
+          : ''}
       </Typography>
       <Box sx={{ width: '100%', height: 220, mb: 2 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -169,7 +185,10 @@ function GradeBoard({ items }: { items: ListedObject[] }) {
                   <ObjectLink kind="WAFPolicy" namespace={policy.namespace} name={policy.name} />
                 </TableCell>
                 <TableCell>
-                  <ScoreMark value={policy.score.value} grade={policy.score.grade || gradeFor(policy.score.value)} />
+                  <ScoreMark
+                    value={policy.score.value}
+                    grade={policy.score.grade || gradeFor(policy.score.value)}
+                  />
                 </TableCell>
               </TableRow>
             ))}

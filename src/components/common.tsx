@@ -21,7 +21,11 @@ export function ConditionStatus({
   condition?: Condition;
   missing?: string;
 }) {
-  return <StatusLabel status={conditionTone(condition)}>{conditionLabel(condition, missing)}</StatusLabel>;
+  return (
+    <StatusLabel status={conditionTone(condition)}>
+      {conditionLabel(condition, missing)}
+    </StatusLabel>
+  );
 }
 
 export function ToneLabel({ tone, children }: { tone: Tone; children: string }) {
@@ -65,7 +69,5 @@ export function MissingCrd({ kind }: { kind: KindInfo }) {
 }
 
 export function PageGrid({ children }: { children: ReactNode }) {
-  return (
-    <Box sx={{ display: 'grid', gap: 2, px: { xs: 1, md: 2 }, pt: 2, pb: 6 }}>{children}</Box>
-  );
+  return <Box sx={{ display: 'grid', gap: 2, px: { xs: 1, md: 2 }, pt: 2, pb: 6 }}>{children}</Box>;
 }

@@ -193,7 +193,9 @@ export function draftErrors(draft: ExclusionDraft): string[] {
     nameError(draft.name),
     draft.namespace ? undefined : 'Namespace is required.',
     draft.reason.trim() ? undefined : 'A reason is required.',
-    Number.isInteger(draft.ruleId) && draft.ruleId > 0 ? undefined : 'Rule id must be a positive integer.',
+    Number.isInteger(draft.ruleId) && draft.ruleId > 0
+      ? undefined
+      : 'Rule id must be a positive integer.',
     protectedRuleMessage(draft.ruleId),
   ];
   if (draft.scope === 'variable') {

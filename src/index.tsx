@@ -9,7 +9,11 @@
  */
 
 import { Icon } from '@iconify/react';
-import { registerKindIcon, registerRoute, registerSidebarEntry } from '@kinvolk/headlamp-plugin/lib';
+import {
+  registerKindIcon,
+  registerRoute,
+  registerSidebarEntry,
+} from '@kinvolk/headlamp-plugin/lib';
 import { useParams } from 'react-router-dom';
 import { KINDS } from './kinds';
 import { KindDetail } from './views/KindDetail';
@@ -50,7 +54,11 @@ registerRoute({
 });
 
 for (const kind of KINDS) {
-  registerKindIcon(kind.kind, { icon: <Icon icon={ICONS[kind.kind] || 'mdi:shield-outline'} /> }, kind.group);
+  registerKindIcon(
+    kind.kind,
+    { icon: <Icon icon={ICONS[kind.kind] || 'mdi:shield-outline'} /> },
+    kind.group
+  );
   registerSidebarEntry({
     parent: 'kubewaf',
     name: kind.listRoute,
