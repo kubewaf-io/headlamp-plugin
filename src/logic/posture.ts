@@ -1,0 +1,355 @@
+/*
+ * Copyright 2026 The kubeWAF Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+/**
+ * The operator's static posture score, status.score and status.findings.
+ * Possible points are the maxima in internal/score.Weights. The published
+ * value and grade are read from status. They are not recomputed here.
+ * Grades: A 90-100, B 75-89, C 60-74, D 40-59, F below 40.
+ */
+
+export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
+
+export interface Finding {
+  points: number;
+  reason: string;
+  ruleId?: number;
+}
+
+export interface PostureScore {
+  value: number;
+  grade: Grade;
+  observedGeneration?: number;
+  findings: Finding[];
+}
+
+export interface ScoreResource {
+  kind: string;
+  namespace: string;
+  name: string;
+}
+
+export interface ScoringRule {
+  id: string;
+  name: string;
+  possible: number;
+  earned: number;
+  /** Points not earned, or points deducted. Never negative. */
+  lost: number;
+  passed: boolean;
+  noted: boolean;
+  reason: string;
+  hint: string;
+  ruleId?: number;
+  resource?: ScoreResource;
+}
+
+export interface ResolvedRef {
+  kind: string;
+  namespace: string;
+  name: string;
+  labels?: Record<string, string>;
+}
+
+/** Maxima from internal/score.Weights. The six posture lines sum to 100. */
+export const POSTURE_MAX = {
+  paranoia: 45,
+  mode: 15,
+  inspection: 10,
+  requestBody: 8,
+  responseBody: 7,
+  baseline: 15,
+} as const;
+
+export function gradeFor(value: number): Grade {
+  if (value >= 90) {
+    return 'A';
+  }
+  if (value >= 75) {
+    return 'B';
+  }
+  if (value >= 60) {
+    return 'C';
+  }
+  if (value >= 40) {
+    return 'D';
+  }
+  return 'F';
+}
+
+export function parsePosture(status: unknown): PostureScore | undefined {
+  if (!status || typeof status !== 'object') {
+    return undefined;
+  }
+  const record = status as { score?: unknown; findings?: unknown };
+  const score = record.score;
+  if (!score || typeof score !== 'object') {
+    return undefined;
+  }
+  const fields = score as { value?: unknown; grade?: unknown; observedGeneration?: unknown };
+  if (typeof fields.value !== 'number' || !Number.isFinite(fields.value)) {
+    return undefined;
+  }
+  const grade = isGrade(fields.grade) ? fields.grade : gradeFor(fields.value);
+  return {
+    value: fields.value,
+    grade,
+    observedGeneration:
+      typeof fields.observedGeneration === 'number' ? fields.observedGeneration : undefined,
+    findings: parseFindings(record.findings),
+  };
+}
+
+export function parseFindings(value: unknown): Finding[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const findings: Finding[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const record = item as { points?: unknown; reason?: unknown; ruleId?: unknown };
+    if (typeof record.points !== 'number' || typeof record.reason !== 'string') {
+      continue;
+    }
+    findings.push({
+      points: record.points,
+      reason: record.reason,
+      ruleId: typeof record.ruleId === 'number' ? record.ruleId : undefined,
+    });
+  }
+  return findings;
+}
+
+export function scoringRules(findings: Finding[], resolved: ResolvedRef[], policy: ScoreResource): ScoringRule[] {
+  const used = new Set<Finding>();
+  const winner = crsWinner(findings) ?? onlyOf(resolved, 'CRS');
+  const rules: ScoringRule[] = POSTURE.map(rule => {
+    const finding = findings.find(item => !used.has(item) && rule.matches(item.reason));
+    if (finding) {
+      used.add(finding);
+    }
+    const earned = finding?.points ?? 0;
+    const lost = Math.max(0, rule.possible - earned);
+    return {
+      id: rule.id,
+      name: rule.name,
+      possible: rule.possible,
+      earned,
+      lost,
+      passed: earned === rule.possible,
+      noted: false,
+      reason: finding?.reason ?? '',
+      hint: postureHint(rule.id, finding?.reason, earned, rule.possible),
+      resource: resourceForPosture(rule.id, resolved, policy, winner),
+    };
+  });
+  for (const finding of findings) {
+    if (used.has(finding)) {
+      continue;
+    }
+    const resource = resourceFromReason(finding.reason, resolved);
+    rules.push({
+      id: `finding-${rules.length}`,
+      name: findingName(finding),
+      possible: 0,
+      earned: finding.points,
+      lost: finding.points < 0 ? -finding.points : 0,
+      passed: finding.points >= 0,
+      noted: finding.points === 0,
+      reason: finding.reason,
+      hint: findingHint(finding),
+      ruleId: finding.ruleId,
+      resource,
+    });
+  }
+  return rules;
+}
+
+export function pointsLost(rule: ScoringRule): number {
+  return rule.lost;
+}
+
+export function nodeKey(kind: string, namespace: string, name: string): string {
+  return `${kind}/${namespace}/${name}`;
+}
+
+/** Diagram nodes a failing scoring rule is about. */
+export function scoreMarkKeys(rules: ScoringRule[]): string[] {
+  const keys = new Set<string>();
+  for (const rule of rules) {
+    if (rule.passed || rule.noted || !rule.resource) {
+      continue;
+    }
+    keys.add(nodeKey(rule.resource.kind, rule.resource.namespace, rule.resource.name));
+  }
+  return [...keys];
+}
+
+function isGrade(value: unknown): value is Grade {
+  return value === 'A' || value === 'B' || value === 'C' || value === 'D' || value === 'F';
+}
+
+const POSTURE: {
+  id: string;
+  name: string;
+  possible: number;
+  matches: (reason: string) => boolean;
+}[] = [
+  { id: 'paranoia', name: 'Blocking paranoia', possible: POSTURE_MAX.paranoia, matches: reason => /^paranoia [1-4]$/.test(reason) },
+  { id: 'mode', name: 'Engine mode', possible: POSTURE_MAX.mode, matches: reason => reason === 'Blocking' || reason === 'DetectionOnly' },
+  { id: 'inspection', name: 'Inspection', possible: POSTURE_MAX.inspection, matches: reason => reason === 'Full inspection' || reason === 'RequestOnly inspection' },
+  { id: 'request-body', name: 'Request body access', possible: POSTURE_MAX.requestBody, matches: reason => reason === 'request body access' },
+  { id: 'response-body', name: 'Response body access', possible: POSTURE_MAX.responseBody, matches: reason => reason === 'response body access' },
+  { id: 'baseline', name: 'Baseline RuleSet', possible: POSTURE_MAX.baseline, matches: reason => reason === 'baseline RuleSet applied' },
+];
+
+function postureHint(id: string, reason: string | undefined, earned: number, possible: number): string {
+  if (earned === possible) {
+    return 'This rule is at its maximum.';
+  }
+  switch (id) {
+    case 'paranoia':
+      return 'Paranoia 4 is 45, 3 is 38, 2 is 30, and 1 is 20. Detection paranoia does not add points.';
+    case 'mode':
+      return reason === 'DetectionOnly'
+        ? 'Blocking is worth 15. DetectionOnly is worth 3.'
+        : 'Blocking is worth 15.';
+    case 'inspection':
+      return 'Full inspection is worth 10. RequestOnly is worth 4.';
+    case 'request-body':
+      return 'Turning on request body access is worth 8.';
+    case 'response-body':
+      return 'Turning on response body access is worth 7.';
+    case 'baseline':
+      return 'A RuleSet named baseline, or labeled kubewaf.io/tier=baseline, is worth 15.';
+    default:
+      return '';
+  }
+}
+
+function findingHint(finding: Finding): string {
+  const reason = finding.reason;
+  if (reason.startsWith('CRSOverridden ')) {
+    return 'Another CRS replaced this one. The line is worth 0 unless the winner lowered paranoia.';
+  }
+  if (reason.startsWith('CRS paranoia decreased versus ')) {
+    return 'The winning CRS is below the paranoia of the CRS it replaced. That costs 2.';
+  }
+  if (reason.includes('removes a protected rule') || reason.includes('changes enforcement')) {
+    return 'Drop the exclusion or the SecRule action that removes a protected rule or turns enforcement off.';
+  }
+  if (reason.startsWith('exclusion ') || reason.includes('removes ')) {
+    return 'Narrow the exclusion with a target, an exact path, or a method list, or remove it. The reason is the operator formula.';
+  }
+  if (reason.startsWith('inbound anomaly threshold') || reason.startsWith('outbound anomaly threshold')) {
+    return 'The CRS defaults are inbound 5 and outbound 4. A higher threshold costs points.';
+  }
+  if (reason.startsWith('sampling percentage')) {
+    return 'Sampling below 100 costs points. 100 keeps the CRS default.';
+  }
+  if (reason.startsWith('allowed method ')) {
+    return 'TRACE and CONNECT each cost 3.';
+  }
+  if (reason.includes('omits') && reason.includes('CRS defaults')) {
+    return 'Put the omitted CRS defaults back.';
+  }
+  if (reason.includes('above ')) {
+    return 'A limit above the crs-setup example costs 1.';
+  }
+  if (reason.endsWith('anomaly score') || /anomaly score \d+$/.test(reason)) {
+    return 'CRS defaults are critical 5, error 4, warning 3, and notice 2.';
+  }
+  if (reason === 'skip response analysis') {
+    return 'Leave skip response analysis unset.';
+  }
+  if (reason === 'allow method override parameter') {
+    return 'Leave the method override parameter unset.';
+  }
+  if (finding.points < 0) {
+    return 'This finding lowers the posture score. The reason is the operator text.';
+  }
+  return 'This finding does not lower the score.';
+}
+
+function findingName(finding: Finding): string {
+  if (finding.ruleId) {
+    return `Rule ${finding.ruleId}`;
+  }
+  if (finding.reason.startsWith('exclusion ')) {
+    return 'Exclusion';
+  }
+  if (finding.reason.startsWith('CRS')) {
+    return 'CRS override';
+  }
+  return 'Adjustment';
+}
+
+function resourceForPosture(
+  id: string,
+  resolved: ResolvedRef[],
+  policy: ScoreResource,
+  winner: ScoreResource | undefined
+): ScoreResource | undefined {
+  if (id === 'paranoia') {
+    return winner;
+  }
+  if (id === 'baseline') {
+    const named = resolved.find(
+      item =>
+        item.kind === 'RuleSet' &&
+        (item.name === 'baseline' || item.labels?.['kubewaf.io/tier'] === 'baseline')
+    );
+    return named ? refOf(named) : undefined;
+  }
+  if (id === 'mode' || id === 'inspection' || id === 'request-body' || id === 'response-body') {
+    return policy;
+  }
+  return undefined;
+}
+
+function crsWinner(findings: Finding[]): ScoreResource | undefined {
+  for (const finding of findings) {
+    const match = finding.reason.match(/^CRSOverridden \S+ by ([^/\s]+)\/([^\s]+)/);
+    if (match) {
+      return { kind: 'CRS', namespace: match[1], name: match[2] };
+    }
+  }
+  return undefined;
+}
+
+function onlyOf(resolved: ResolvedRef[], kind: string): ScoreResource | undefined {
+  const matches = resolved.filter(item => item.kind === kind);
+  return matches.length === 1 ? refOf(matches[0]) : undefined;
+}
+
+function refOf(item: ResolvedRef): ScoreResource {
+  return { kind: item.kind, namespace: item.namespace, name: item.name };
+}
+
+export function resourceFromReason(reason: string, resolved: ResolvedRef[]): ScoreResource | undefined {
+  const exclusion = reason.match(/^exclusion ([^/\s]+)\/([^\s]+)/);
+  if (exclusion) {
+    return { kind: 'Exclusion', namespace: exclusion[1], name: exclusion[2] };
+  }
+  const overridden = reason.match(/^CRSOverridden ([^/\s]+)\/(\S+)/);
+  if (overridden) {
+    return { kind: 'CRS', namespace: overridden[1], name: overridden[2].split(' ')[0] };
+  }
+  const decreased = reason.match(/^CRS paranoia decreased versus ([^/\s]+)\/(\S+)/);
+  if (decreased) {
+    return { kind: 'CRS', namespace: decreased[1], name: decreased[2] };
+  }
+  if (reason === 'a rule changes enforcement' || reason === 'removes a protected rule') {
+    return onlyOf(resolved, 'SecRule') ?? onlyOf(resolved, 'SecAction');
+  }
+  return undefined;
+}

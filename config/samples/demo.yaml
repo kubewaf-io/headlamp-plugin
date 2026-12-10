@@ -1,0 +1,213 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    team: store
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: other
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: CRS
+metadata:
+  name: baseline
+  namespace: shop
+spec:
+  paranoia: 2
+  detectionParanoia: 2
+  inboundAnomalyThreshold: 5
+  allowedNamespaces:
+    from: Same
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: CRS
+metadata:
+  name: strict
+  namespace: platform
+spec:
+  paranoia: 4
+  detectionParanoia: 4
+  inboundAnomalyThreshold: 5
+  allowedNamespaces:
+    from: All
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: Include
+metadata:
+  name: owasp
+  namespace: shop
+spec:
+  placement: AfterCRS
+  virtualPath: "@owasp_crs/*.conf"
+  allowedNamespaces:
+    from: Same
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: Exclusion
+metadata:
+  name: range-header
+  namespace: shop
+spec:
+  reason: Video clients send a Range header
+  rules:
+    ids:
+      - 921230
+  targets:
+    - REQUEST_HEADERS:range
+  allowedNamespaces:
+    from: Same
+---
+apiVersion: seclang.kubewaf.io/v1alpha1
+kind: SecRule
+metadata:
+  name: note-header
+  namespace: shop
+spec:
+  order: 100
+  placement: AfterCRS
+  metadata:
+    id: 100010
+    phase: 1
+    message: request carries a note header
+    severity: NOTICE
+  chain:
+    - targets:
+        - name: REQUEST_HEADERS
+          selector: X-Note
+      operator:
+        name: beginsWith
+        value: note
+      actions:
+        disruptive:
+          type: pass
+---
+apiVersion: seclang.kubewaf.io/v1alpha1
+kind: SecAction
+metadata:
+  name: note-action
+  namespace: shop
+spec:
+  order: 90
+  placement: AfterCRS
+  metadata:
+    id: 100011
+    phase: 1
+    message: count the request
+    severity: NOTICE
+  actions:
+    disruptive:
+      type: pass
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  allowedNamespaces:
+    from: Selector
+    selector:
+      matchLabels:
+        team: store
+  ruleRefs:
+    - group: waf.kubewaf.io
+      kind: CRS
+      name: baseline
+    - group: waf.kubewaf.io
+      kind: Include
+      name: owasp
+    - group: waf.kubewaf.io
+      kind: Exclusion
+      name: range-header
+    - group: seclang.kubewaf.io
+      kind: SecRule
+      name: note-header
+    - group: seclang.kubewaf.io
+      kind: SecAction
+      name: note-action
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: shared
+  namespace: platform
+spec:
+  allowedNamespaces:
+    from: All
+  ruleRefs:
+    - group: waf.kubewaf.io
+      kind: CRS
+      name: strict
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: WAFPolicy
+metadata:
+  name: storefront
+  namespace: shop
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: edge
+  mode: Blocking
+  inspection: RequestOnly
+  ruleSetRefs:
+    - group: waf.kubewaf.io
+      kind: RuleSet
+      name: checkout
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: WAFPolicy
+metadata:
+  name: shared
+  namespace: shop
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: catalog
+  mode: DetectionOnly
+  ruleSetRefs:
+    - group: waf.kubewaf.io
+      kind: RuleSet
+      name: shared
+      namespace: platform
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: WAFPolicy
+metadata:
+  name: missing-rules
+  namespace: shop
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: checkout
+  ruleSetRefs:
+    - group: waf.kubewaf.io
+      kind: RuleSet
+      name: not-there
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: WAFPolicy
+metadata:
+  name: borrowed
+  namespace: other
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: edge
+  ruleSetRefs:
+    - group: waf.kubewaf.io
+      kind: RuleSet
+      name: checkout
+      namespace: shop

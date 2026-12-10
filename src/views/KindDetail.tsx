@@ -1,0 +1,354 @@
+/*
+ * Copyright 2026 The kubeWAF Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+import { Router } from '@kinvolk/headlamp-plugin/lib';
+import {
+  ConditionsTable,
+  Loader,
+  MainInfoSection,
+  NameValueTable,
+  ObjectEventList,
+  SectionBox,
+} from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { Alert, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { useMemo, useState } from 'react';
+import { AllowedNamespacesPanel } from '../components/AllowedNamespacesPanel';
+import { ConditionStatus, MissingCrd, ObjectLink } from '../components/common';
+import { ExclusionWizard } from '../components/ExclusionWizard';
+import { LogPanel } from '../components/LogPanel';
+import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
+import { ScoreCard } from '../components/ScoreCard';
+import { ScoreMark } from '../components/ScoreMark';
+import { ScoringRules } from '../components/ScoringRules';
+import { crdInstalled, useCatalog, useCrdState } from '../hooks';
+import { kindById } from '../kinds';
+import { LogRow } from '../logic/blocklog';
+import { asConditions, findCondition } from '../logic/conditions';
+import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
+import { parsePosture, scoreMarkKeys, scoringRules } from '../logic/posture';
+import { resolvePolicy } from '../logic/resolve';
+import { resourceClassFor } from '../resources';
+
+export function KindDetail({
+  kindId,
+  namespace,
+  name,
+}: {
+  kindId: string;
+  namespace: string;
+  name: string;
+}) {
+  const info = kindById(kindId);
+  const resourceClass = resourceClassFor(info);
+  const [item, error] = resourceClass.useGet(name, namespace);
+  const crds = useCrdState();
+  const catalog = useCatalog();
+  const installed = crdInstalled(crds, info.crdName);
+  const [logRow, setLogRow] = useState<LogRow | null>(null);
+
+  const spec = specOf(item?.jsonData);
+  const status = statusOf(item?.jsonData);
+  const conditions = asConditions(status.conditions);
+  const resolution = useMemo(() => {
+    if (info.kind !== 'WAFPolicy' || !item) {
+      return undefined;
+    }
+    return resolvePolicy(item.jsonData, catalog.index, catalog.namespaces);
+  }, [catalog.index, catalog.namespaces, info.kind, item]);
+
+  if (crds.loading || (!item && !error)) {
+    return <Loader title={`Loading ${info.kind}`} />;
+  }
+  if (installed === false) {
+    return <MissingCrd kind={info} />;
+  }
+  if (!item) {
+    return (
+      <Alert severity="warning">
+        {info.kind} {namespace}/{name} was not found.
+      </Alert>
+    );
+  }
+
+  const rulesResolved = findCondition(conditions, 'RulesResolved');
+  const access = allowedNamespacesOf(spec);
+  const posture = info.kind === 'WAFPolicy' ? parsePosture(status) : undefined;
+  const marks =
+    posture && resolution
+      ? scoreMarkKeys(
+          scoringRules(
+            posture.findings,
+            [...resolution.ruleSets, ...resolution.objects].map(node => ({
+              kind: node.kind,
+              namespace: node.namespace,
+              name: node.name,
+              labels: node.object?.labels,
+            })),
+            { kind: 'WAFPolicy', namespace, name }
+          )
+        )
+      : [];
+
+  return (
+    <>
+      <MainInfoSection
+        resource={item}
+        backLink={Router.createRouteURL(info.listRoute)}
+        extraInfo={[
+          info.hasStatus
+            ? {
+                name: info.kind === 'WAFPolicy' ? 'RulesResolved' : 'Ready',
+                value: (
+                  <ConditionStatus
+                    condition={findCondition(conditions, info.kind === 'WAFPolicy' ? 'RulesResolved' : 'Ready')}
+                  />
+                ),
+              }
+            : { name: 'Status', value: 'This kind has no status subresource' },
+          ...summaryRows(info.kind, spec, status),
+          info.kind === 'WAFPolicy'
+            ? { name: 'Score', value: <ScoreMark value={posture?.value} grade={posture?.grade} /> }
+            : { name: 'Score', value: '', hide: true },
+        ]}
+      />
+      {info.kind === 'WAFPolicy' && resolution && (
+        <PolicyGraph
+          policyNamespace={namespace}
+          policyName={name}
+          mode={asString(spec.mode) || 'Blocking'}
+          crsVersion={asString(status.crsVersion)}
+          rulesResolved={rulesResolved}
+          targets={targetNodes(namespace, spec.targetRefs)}
+          resolution={resolution}
+          scoreMarks={marks}
+        />
+      )}
+      {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
+      {hasAccess(info.kind) && (
+        <AllowedNamespacesPanel policy={access} ownerNamespace={namespace} namespaces={catalog.namespaces} />
+      )}
+      {info.kind === 'RuleSet' && <RefTable title="Rule references" refs={objectRefs(spec.ruleRefs)} />}
+      {info.kind === 'WAFPolicy' && <RefTable title="Rule set references" refs={objectRefs(spec.ruleSetRefs)} />}
+      {info.hasStatus && (
+        <SectionBox title="Conditions">
+          {rulesResolved && (
+            <Alert severity={rulesResolved.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+              RulesResolved is {rulesResolved.status}
+              {rulesResolved.reason ? ` (${rulesResolved.reason})` : ''}. {rulesResolved.message}
+            </Alert>
+          )}
+          <ConditionsTable resource={item.jsonData} showLastUpdate />
+        </SectionBox>
+      )}
+      {info.kind === 'WAFPolicy' && <ScoreCard score={posture} />}
+      {info.kind === 'WAFPolicy' && (
+        <ScoringRules
+          score={posture}
+          resolved={[...(resolution?.ruleSets ?? []), ...(resolution?.objects ?? [])].map(node => ({
+            kind: node.kind,
+            namespace: node.namespace,
+            name: node.name,
+            labels: node.object?.labels,
+          }))}
+          policy={{ kind: 'WAFPolicy', namespace, name }}
+        />
+      )}
+      {info.kind === 'WAFPolicy' && (
+        <LogPanel
+          policyRef={`${namespace}/${name}`}
+          hints={{
+            gateways: targetNodes(namespace, spec.targetRefs)
+              .filter(target => target.kind === 'Gateway')
+              .map(target => target.name),
+            gatewayNamespace: namespace,
+            proxyNamespace: asString(status.envoyProxyNamespace),
+            proxyName: asString(status.envoyProxyName),
+          }}
+          onCreateExclusion={setLogRow}
+        />
+      )}
+      <ObjectEventList object={item} />
+      {info.kind === 'WAFPolicy' && (
+        <ExclusionWizard
+          row={logRow}
+          policyBody={{
+            apiVersion: item.jsonData.apiVersion,
+            kind: item.jsonData.kind,
+            metadata: item.jsonData.metadata,
+            spec: spec,
+          }}
+          onClose={() => setLogRow(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function hasAccess(kind: string): boolean {
+  return kind === 'RuleSet' || kind === 'CRS' || kind === 'Include' || kind === 'Exclusion';
+}
+
+function summaryRows(
+  kind: string,
+  spec: Record<string, unknown>,
+  status: Record<string, unknown>
+) {
+  const rows: { name: string; value: string }[] = [];
+  const add = (name: string, value: unknown) => {
+    if (value === undefined || value === null || value === '') {
+      return;
+    }
+    rows.push({ name, value: String(value) });
+  };
+  if (kind === 'WAFPolicy') {
+    add('Mode', spec.mode || 'Blocking');
+    add('Inspection', spec.inspection || 'RequestOnly');
+    add('CRS version', status.crsVersion);
+    add('Rules loaded', status.rulesLoaded);
+    add('Envoy extension policy', status.envoyExtensionPolicyName);
+    add('Proxy', joinPair(status.envoyProxyNamespace, status.envoyProxyName));
+    add('Gateway', status.gatewayName);
+  }
+  if (kind === 'CRS') {
+    add('Paranoia', spec.paranoia ?? 1);
+    add('Detection paranoia', spec.detectionParanoia);
+    add('Inbound threshold', spec.inboundAnomalyThreshold);
+    add('Outbound threshold', spec.outboundAnomalyThreshold);
+    add('Sampling', spec.samplingPercentage);
+    add('Allowed methods', arrayText(spec.allowedMethods));
+  }
+  if (kind === 'Include') {
+    add('Placement', spec.placement || 'AfterCRS');
+    add('Order', spec.order);
+    add('Virtual path', spec.virtualPath);
+    add('ConfigMap', configMapText(spec.configMapRef));
+  }
+  if (kind === 'Exclusion') {
+    add('Reason', spec.reason);
+    add('Rules', rulesText(spec.rules));
+    add('Targets', arrayText(spec.targets));
+    add('Rule id', status.ruleID);
+    add('Observed generation', status.observedGeneration);
+  }
+  if (kind === 'SecRule' || kind === 'SecAction') {
+    const meta = record(spec.metadata);
+    add('ID', meta.id);
+    add('Phase', meta.phase);
+    add('Message', meta.message);
+    add('Severity', meta.severity);
+    add('Placement', spec.placement);
+    add('Order', spec.order);
+  }
+  if (kind === 'SecRule') {
+    add('Chain links', Array.isArray(spec.chain) ? spec.chain.length : undefined);
+    add('Operators', chainOperators(spec.chain));
+  }
+  return rows.map(row => ({ name: row.name, value: row.value }));
+}
+
+function ResolvedTable({
+  resolution,
+}: {
+  resolution: ReturnType<typeof resolvePolicy>;
+}) {
+  const rows = [...resolution.ruleSets, ...resolution.objects];
+  return (
+    <SectionBox title="Resolved objects">
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Kind</TableCell>
+            <TableCell>Object</TableCell>
+            <TableCell>Status</TableCell>
+            <TableCell>Detail</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map(row => (
+            <TableRow key={`${row.kind}/${row.namespace}/${row.name}/${row.via}`}>
+              <TableCell>{row.kind}</TableCell>
+              <TableCell>
+                <ObjectLink kind={row.kind} namespace={row.namespace} name={row.name} />
+              </TableCell>
+              <TableCell>{row.statusText}</TableCell>
+              <TableCell>{row.detail}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </SectionBox>
+  );
+}
+
+function RefTable({
+  title,
+  refs,
+}: {
+  title: string;
+  refs: { group?: string; kind?: string; name?: string; namespace?: string }[];
+}) {
+  return (
+    <SectionBox title={title}>
+      <NameValueTable
+        rows={refs.map(ref => ({
+          name: ref.kind || 'Ref',
+          value: (
+            <ObjectLink
+              kind={ref.kind || ''}
+              namespace={ref.namespace}
+              name={ref.name || '(selector)'}
+            />
+          ),
+        }))}
+      />
+    </SectionBox>
+  );
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function arrayText(value: unknown): string {
+  return Array.isArray(value) ? value.map(item => String(item)).join(', ') : '';
+}
+
+function rulesText(value: unknown): string {
+  const rules = record(value);
+  return arrayText(rules.ids) || arrayText(rules.tags);
+}
+
+function configMapText(value: unknown): string {
+  const ref = record(value);
+  if (!ref.name) {
+    return '';
+  }
+  return `${String(ref.name)}/${String(ref.key ?? '')}`;
+}
+
+function joinPair(left: unknown, right: unknown): string {
+  if (!left && !right) {
+    return '';
+  }
+  return [left, right].filter(Boolean).join('/');
+}
+
+function chainOperators(chain: unknown): string {
+  if (!Array.isArray(chain)) {
+    return '';
+  }
+  return chain
+    .map(link => {
+      const operator = record(record(link).operator);
+      return asString(operator.name);
+    })
+    .filter(Boolean)
+    .join(', ');
+}
