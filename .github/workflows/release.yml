@@ -1,0 +1,173 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Every tag updates the same Artifact Hub branch.
+  group: ${{ startsWith(github.ref, 'refs/tags/') && 'release-publication' || format('{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  check:
+    name: Check and package
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - name: Test the release helper
+        run: node --test .github/scripts/release.self-check.mjs
+      - name: Validate the tag
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: node .github/scripts/release.mjs version "$RELEASE_TAG"
+      - name: Set the release version before installing dependencies
+        if: github.ref_type == 'tag'
+        run: node .github/scripts/release.mjs prepare "$GITHUB_REF_NAME"
+      - name: Lint, test, and build
+        uses: projectcapsule/github-actions/headlamp-test@84ff57abf7d51892eaf19efbbddefcfe56969071
+        with:
+          build-root: .
+          node-version: '22'
+      - name: Package the checked bundle
+        run: node .github/scripts/release.mjs package "$RUNNER_TEMP/kubewaf-plugin"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kubewaf-plugin
+          path: ${{ runner.temp }}/kubewaf-plugin/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: Publish container image
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kubewaf-plugin
+          path: ${{ runner.temp }}/kubewaf-plugin
+      - name: Image tags
+        id: image
+        run: node .github/scripts/release.mjs image
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Publish the checked payload for both architectures
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/kubewaf-plugin/context
+          file: ${{ github.workspace }}/Dockerfile.release
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+            org.opencontainers.image.title=kubeWAF Headlamp plugin
+
+  release:
+    name: Publish GitHub release
+    # Leave this job without its own `if`. Image is skipped except on a tag
+    # push, and a skipped needed job skips this job. Adding `if` would replace
+    # that rule and could publish a release when the image job did not run.
+    needs: [check, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kubewaf-plugin
+          path: ${{ runner.temp }}/release-inputs
+      - name: Upload the plugin archive before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/release-assets"
+          find "$RUNNER_TEMP/release-inputs" -name '*.tar.gz' -exec cp {} "$RUNNER_TEMP/release-assets/" \;
+          cd "$RUNNER_TEMP/release-assets"
+          sha256sum ./*.tar.gz > SHA256SUMS
+          marker="<!-- kubewaf headlamp-plugin source: $GITHUB_SHA -->"
+          if gh release view "$GITHUB_REF_NAME" --json isDraft,body > "$RUNNER_TEMP/existing-release.json"; then
+            jq -e --arg marker "$marker" '.isDraft and (.body | contains($marker))' "$RUNNER_TEMP/existing-release.json"
+          else
+            options=()
+            if [ "$PRERELEASE" = true ]; then options+=(--prerelease --latest=false); fi
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
+              --title "Release $GITHUB_REF_NAME" --notes "$marker" "${options[@]}"
+          fi
+          gh release upload "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+
+  metadata:
+    name: Publish Artifact Hub metadata
+    needs: [check, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kubewaf-plugin
+          path: .release-input
+      - name: Mark prerelease metadata from the tag
+        run: node .github/scripts/release.mjs prepare "$GITHUB_REF_NAME"
+      - name: Publish versioned Artifact Hub metadata
+        uses: projectcapsule/github-actions/headlamp-publish@88b19103c6f3a8e6ab172bc17d4bfd181ac37118
+        with:
+          build-root: .
+          package-name: kubewaf
+          archive: .release-input/*.tar.gz
+          target-branch: artifacthub
+          metadata-template: artifacthub.template.yml
+          node-version: '24'

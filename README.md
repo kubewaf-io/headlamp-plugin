@@ -45,6 +45,8 @@ cp dist/main.js "${HOME}/.config/Headlamp/plugins/kubewaf/main.js"
 
 Restart Headlamp. It loads `main.js` from the plugin directory.
 
+A published release also ships `kubewaf-<version>.tar.gz`. The archive contains a `kubewaf/` directory with `package.json` and `main.js`. The same payload is in `ghcr.io/kubewaf-io/headlamp-plugin/kubewaf` at `/plugins/kubewaf`. See [RELEASING.md](RELEASING.md) for the tag, checksums, and in-cluster install.
+
 To run stock Headlamp v0.46 with only this plugin, point `-plugins-dir` at a directory whose only plugin subdirectory is `kubewaf`, and point the static and user plugin directories at empty directories:
 
 ```sh
@@ -56,6 +58,17 @@ headlamp \
 ```
 
 `/path/to/plugins/kubewaf` must contain `package.json` and `main.js`. The container image `ghcr.io/headlamp-k8s/headlamp:v0.46.0` accepts the same flags. Mount an empty directory on `/headlamp/static-plugins` when using that image, because the image also ships a Prometheus plugin there.
+
+## Release
+
+Pushing an annotated tag `vMAJOR.MINOR.PATCH` (or a prerelease such as `v0.1.0-rc.1`) publishes this plugin. The tag is the version. The workflow does not commit a version bump back to `main`. Release notes are generated from commits since the previous tag.
+
+```sh
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin v0.1.0
+```
+
+Do not create that tag until the repository settings in [RELEASING.md](RELEASING.md) are in place. That document lists the GitHub token permissions, the GHCR package, and the Artifact Hub repository registration. Nothing in this process is signed.
 
 ## License
 

@@ -107,7 +107,10 @@ export function KindDetail({
                 name: info.kind === 'WAFPolicy' ? 'RulesResolved' : 'Ready',
                 value: (
                   <ConditionStatus
-                    condition={findCondition(conditions, info.kind === 'WAFPolicy' ? 'RulesResolved' : 'Ready')}
+                    condition={findCondition(
+                      conditions,
+                      info.kind === 'WAFPolicy' ? 'RulesResolved' : 'Ready'
+                    )}
                   />
                 ),
               }
@@ -132,14 +135,25 @@ export function KindDetail({
       )}
       {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
       {hasAccess(info.kind) && (
-        <AllowedNamespacesPanel policy={access} ownerNamespace={namespace} namespaces={catalog.namespaces} />
+        <AllowedNamespacesPanel
+          policy={access}
+          ownerNamespace={namespace}
+          namespaces={catalog.namespaces}
+        />
       )}
-      {info.kind === 'RuleSet' && <RefTable title="Rule references" refs={objectRefs(spec.ruleRefs)} />}
-      {info.kind === 'WAFPolicy' && <RefTable title="Rule set references" refs={objectRefs(spec.ruleSetRefs)} />}
+      {info.kind === 'RuleSet' && (
+        <RefTable title="Rule references" refs={objectRefs(spec.ruleRefs)} />
+      )}
+      {info.kind === 'WAFPolicy' && (
+        <RefTable title="Rule set references" refs={objectRefs(spec.ruleSetRefs)} />
+      )}
       {info.hasStatus && (
         <SectionBox title="Conditions">
           {rulesResolved && (
-            <Alert severity={rulesResolved.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+            <Alert
+              severity={rulesResolved.status === 'True' ? 'success' : 'warning'}
+              sx={{ mb: 2 }}
+            >
               RulesResolved is {rulesResolved.status}
               {rulesResolved.reason ? ` (${rulesResolved.reason})` : ''}. {rulesResolved.message}
             </Alert>
@@ -195,11 +209,7 @@ function hasAccess(kind: string): boolean {
   return kind === 'RuleSet' || kind === 'CRS' || kind === 'Include' || kind === 'Exclusion';
 }
 
-function summaryRows(
-  kind: string,
-  spec: Record<string, unknown>,
-  status: Record<string, unknown>
-) {
+function summaryRows(kind: string, spec: Record<string, unknown>, status: Record<string, unknown>) {
   const rows: { name: string; value: string }[] = [];
   const add = (name: string, value: unknown) => {
     if (value === undefined || value === null || value === '') {
@@ -253,11 +263,7 @@ function summaryRows(
   return rows.map(row => ({ name: row.name, value: row.value }));
 }
 
-function ResolvedTable({
-  resolution,
-}: {
-  resolution: ReturnType<typeof resolvePolicy>;
-}) {
+function ResolvedTable({ resolution }: { resolution: ReturnType<typeof resolvePolicy> }) {
   const rows = [...resolution.ruleSets, ...resolution.objects];
   return (
     <SectionBox title="Resolved objects">

@@ -21,15 +21,19 @@ export function ScoreCard({ score }: { score?: PostureScore }) {
     return (
       <SectionBox title="Posture score">
         <Typography variant="body2" color="text.secondary">
-          status.score has not been written yet. The operator fills value, grade, and findings
-          after it reconciles the policy.
+          status.score has not been written yet. The operator fills value, grade, and findings after
+          it reconciles the policy.
         </Typography>
       </SectionBox>
     );
   }
   const color = theme.palette[gradeColor(score.grade)].main;
-  const earned = score.findings.filter(item => item.points > 0).reduce((sum, item) => sum + item.points, 0);
-  const lost = score.findings.filter(item => item.points < 0).reduce((sum, item) => sum + item.points, 0);
+  const earned = score.findings
+    .filter(item => item.points > 0)
+    .reduce((sum, item) => sum + item.points, 0);
+  const lost = score.findings
+    .filter(item => item.points < 0)
+    .reduce((sum, item) => sum + item.points, 0);
   return (
     <SectionBox title="Posture score">
       <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -76,8 +80,8 @@ export function ScoreCard({ score }: { score?: PostureScore }) {
             Findings that add points: {earned}. Findings that subtract points: {lost}.
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            A is 90–100, B is 75–89, C is 60–74, D is 40–59, and F is below 40. The value is
-            clamped to 0–100. The six posture rules that can reach 100 are paranoia, engine mode,
+            A is 90–100, B is 75–89, C is 60–74, D is 40–59, and F is below 40. The value is clamped
+            to 0–100. The six posture rules that can reach 100 are paranoia, engine mode,
             inspection, request body access, response body access, and a baseline RuleSet.
           </Typography>
         </Box>

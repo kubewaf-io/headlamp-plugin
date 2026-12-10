@@ -23,7 +23,13 @@ import {
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
-import { PostureScore, ResolvedRef, ScoreResource, ScoringRule, scoringRules } from '../logic/posture';
+import {
+  PostureScore,
+  ResolvedRef,
+  ScoreResource,
+  ScoringRule,
+  scoringRules,
+} from '../logic/posture';
 import { ObjectLink } from './common';
 
 export function ScoringRules({
@@ -48,7 +54,11 @@ export function ScoringRules({
       const text = `${rule.name} ${rule.reason} ${rule.hint}`.toLowerCase();
       return text.includes(query.trim().toLowerCase());
     })
-    .sort((left, right) => (desc ? right.lost - left.lost : left.lost - right.lost) || left.name.localeCompare(right.name));
+    .sort(
+      (left, right) =>
+        (desc ? right.lost - left.lost : left.lost - right.lost) ||
+        left.name.localeCompare(right.name)
+    );
 
   return (
     <SectionBox title="Scoring rules">
@@ -70,7 +80,9 @@ export function ScoringRules({
               onChange={event => setQuery(event.target.value)}
             />
             <FormControlLabel
-              control={<Switch checked={lostOnly} onChange={event => setLostOnly(event.target.checked)} />}
+              control={
+                <Switch checked={lostOnly} onChange={event => setLostOnly(event.target.checked)} />
+              }
               label="Points lost only"
             />
           </Box>
@@ -82,7 +94,11 @@ export function ScoringRules({
                 <TableCell>Earned</TableCell>
                 <TableCell>Possible</TableCell>
                 <TableCell sortDirection={desc ? 'desc' : 'asc'}>
-                  <TableSortLabel active direction={desc ? 'desc' : 'asc'} onClick={() => setDesc(value => !value)}>
+                  <TableSortLabel
+                    active
+                    direction={desc ? 'desc' : 'asc'}
+                    onClick={() => setDesc(value => !value)}
+                  >
                     Points lost
                   </TableSortLabel>
                 </TableCell>

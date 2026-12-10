@@ -259,7 +259,9 @@ export function ExclusionWizard({
             </Typography>
             {sameNamespace && (
               <FormControlLabel
-                control={<Checkbox checked={attach} onChange={event => setAttach(event.target.checked)} />}
+                control={
+                  <Checkbox checked={attach} onChange={event => setAttach(event.target.checked)} />
+                }
                 label={`Also add customRules entry on ${policyBody?.metadata?.namespace}/${policyBody?.metadata?.name}`}
               />
             )}
@@ -288,7 +290,10 @@ export function ExclusionWizard({
         {created && draft && (
           <Alert severity="success" sx={{ mt: 2 }}>
             Created{' '}
-            <Link routeName="kubewaf-exclusions-detail" params={{ namespace: draft.namespace, name: created }}>
+            <Link
+              routeName="kubewaf-exclusions-detail"
+              params={{ namespace: draft.namespace, name: created }}
+            >
               {draft.namespace}/{created}
             </Link>
             .
@@ -297,7 +302,10 @@ export function ExclusionWizard({
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>
-        <Button onClick={() => setStep(current => Math.max(0, current - 1))} disabled={step === 0 || busy}>
+        <Button
+          onClick={() => setStep(current => Math.max(0, current - 1))}
+          disabled={step === 0 || busy}
+        >
           Back
         </Button>
         {step < 3 ? (
@@ -305,7 +313,11 @@ export function ExclusionWizard({
             Next
           </Button>
         ) : (
-          <Button variant="contained" onClick={create} disabled={busy || errors.length > 0 || Boolean(created)}>
+          <Button
+            variant="contained"
+            onClick={create}
+            disabled={busy || errors.length > 0 || Boolean(created)}
+          >
             {busy ? 'Creating' : 'Create Exclusion'}
           </Button>
         )}
@@ -342,7 +354,8 @@ function ReviewStep({ row, draft }: { row: LogRow; draft: ExclusionDraft }) {
 }
 
 function ScopeChoice({ value, disabled }: { value: ExclusionScope; disabled?: boolean }) {
-  const title = value === 'rule' ? 'Whole rule' : value === 'variable' ? 'Specific variable' : 'Specific path';
+  const title =
+    value === 'rule' ? 'Whole rule' : value === 'variable' ? 'Specific variable' : 'Specific path';
   return (
     <FormControlLabel
       value={value}

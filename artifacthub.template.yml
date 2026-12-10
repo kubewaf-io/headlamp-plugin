@@ -1,0 +1,11 @@
+version: 0.0.0
+name: kubewaf
+displayName: kubeWAF
+createdAt: "1970-01-01T00:00:00Z"
+description: Headlamp plugin for kubeWAF policies, rule sets, and data-plane logs.
+license: Apache-2.0
+prerelease: false
+homeURL: https://github.com/kubewaf-io/headlamp-plugin
+annotations:
+  headlamp/plugin/version-compat: ">=0.46.0"
+  headlamp/plugin/distro-compat: in-cluster,web,desktop

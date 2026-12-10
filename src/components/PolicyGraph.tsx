@@ -49,9 +49,13 @@ export function PolicyGraph({
   const tone = conditionTone(rulesResolved);
   return (
     <SectionBox title="How this policy is built">
-      <Alert severity={tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info'} sx={{ mb: 2 }}>
-        <strong>RulesResolved</strong> {conditionLabel(rulesResolved)}. {rulesResolved?.message || ''}{' '}
-        The controller writes this condition. The diagram reads the objects in the cluster.
+      <Alert
+        severity={tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info'}
+        sx={{ mb: 2 }}
+      >
+        <strong>RulesResolved</strong> {conditionLabel(rulesResolved)}.{' '}
+        {rulesResolved?.message || ''} The controller writes this condition. The diagram reads the
+        objects in the cluster.
       </Alert>
       <Box sx={{ display: 'grid', gap: 1 }}>
         <NodeRow>
@@ -80,8 +84,14 @@ export function PolicyGraph({
             kind="WAFPolicy"
             title={`${policyNamespace}/${policyName}`}
             tone={tone || 'warning'}
-            detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`].filter(Boolean).join(' · ')}
-            status={<StatusLabel status={tone}>{conditionLabel(rulesResolved, 'No condition')}</StatusLabel>}
+            detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`]
+              .filter(Boolean)
+              .join(' · ')}
+            status={
+              <StatusLabel status={tone}>
+                {conditionLabel(rulesResolved, 'No condition')}
+              </StatusLabel>
+            }
             marked={scoreMarks.includes(`WAFPolicy/${policyNamespace}/${policyName}`)}
           />
         </NodeRow>
@@ -91,17 +101,30 @@ export function PolicyGraph({
             <FlowNode kind="RuleSet" title="None" tone="" detail="No ruleSetRefs" />
           ) : (
             resolution.ruleSets.map(node => (
-              <ResolvedCard key={cardKey(node)} node={node} marked={scoreMarks.includes(markKey(node))} />
+              <ResolvedCard
+                key={cardKey(node)}
+                node={node}
+                marked={scoreMarks.includes(markKey(node))}
+              />
             ))
           )}
         </NodeRow>
         <DownArrow />
         <NodeRow>
           {resolution.objects.length === 0 ? (
-            <FlowNode kind="Objects" title="None" tone="" detail="No CRS, includes, exclusions, or rules" />
+            <FlowNode
+              kind="Objects"
+              title="None"
+              tone=""
+              detail="No CRS, includes, exclusions, or rules"
+            />
           ) : (
             resolution.objects.map(node => (
-              <ResolvedCard key={cardKey(node)} node={node} marked={scoreMarks.includes(markKey(node))} />
+              <ResolvedCard
+                key={cardKey(node)}
+                node={node}
+                marked={scoreMarks.includes(markKey(node))}
+              />
             ))
           )}
         </NodeRow>
@@ -204,22 +227,24 @@ function FlowNode({
 
 function NodeRow({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center' }}>{children}</Box>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center' }}>
+      {children}
+    </Box>
   );
 }
 
 function DownArrow() {
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', color: 'text.secondary' }} aria-hidden="true">
+    <Box
+      sx={{ display: 'flex', justifyContent: 'center', color: 'text.secondary' }}
+      aria-hidden="true"
+    >
       <Icon icon="mdi:arrow-down" width={22} />
     </Box>
   );
 }
 
-export function targetNodes(
-  namespace: string,
-  refs: unknown
-): TargetNode[] {
+export function targetNodes(namespace: string, refs: unknown): TargetNode[] {
   if (!Array.isArray(refs)) {
     return [];
   }
