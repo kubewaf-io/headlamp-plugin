@@ -38,7 +38,7 @@ Watch the Release workflow on that tag. Jobs run in order:
 1. **Check and package.** Validates the tag, stamps the version, then runs the Capsule [`headlamp-test`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-test) action (npm ci, lint, `format --check`, typecheck, test, build) on Node.js 22. It packages `kubewaf-<version>.tar.gz` and a container context.
 2. **Publish container image.** Pushes the GHCR tags above. Uses `GITHUB_TOKEN` with `packages: write`.
 3. **Publish GitHub release.** Confirms the tag points at this commit, creates a draft with generated notes, uploads the tarball and `SHA256SUMS`, then publishes the draft. Prerelease tags pass `--prerelease --latest=false`.
-4. **Publish Artifact Hub metadata.** Capsule [`headlamp-publish`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-publish) checks the uploaded archive's SHA-256, then commits `kubewaf/<version>/artifacthub-pkg.yml` on the `artifacthub` branch. The first run also copies `artifacthub-repo.yml` to that branch. Later runs leave an existing `artifacthub-repo.yml` alone.
+4. **Publish Artifact Hub metadata.** Capsule [`headlamp-publish`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-publish) checks the uploaded archive's SHA-256, then commits `kubewaf/<version>/artifacthub-pkg.yml` on the `artifacthub` branch. If that branch has no `artifacthub-repo.yml`, the job copies the file from this checkout unchanged, including `repositoryID`. Later runs leave an existing `artifacthub-repo.yml` alone.
 
 `workflow_dispatch` runs the checks only. It does not publish. Publishing happens on a push of a `v*` tag.
 
@@ -116,14 +116,7 @@ Set these before the first tag:
 After the first tag succeeds:
 
 5. **GHCR visibility.** Open `ghcr.io/kubewaf-io/headlamp-plugin/kubewaf` and confirm the package is public and linked to `kubewaf-io/headlamp-plugin`. Organization packages are sometimes created private. **Package settings → Change visibility** if it is private.
-6. **Artifact Hub.** Add a repository at [artifacthub.io](https://artifacthub.io): kind **Headlamp plugin**, URL `https://github.com/kubewaf-io/headlamp-plugin`, branch `artifacthub`. Artifact Hub then shows a `repositoryID`. Add it to `artifacthub-repo.yml` on the `artifacthub` branch (the publisher will not replace that file) and to the copy on `main`:
-
-   ```yaml
-   repositoryID: <id assigned by Artifact Hub>
-   owners:
-     - name: kubeWAF
-       email: hello@kubewaf.io
-   ```
+6. **Artifact Hub.** The repository is registered. [`artifacthub-repo.yml`](artifacthub-repo.yml) sets `repositoryID` to `9e1bb371-672c-44c1-8a17-2e9c07cd2b38` with owner kubeWAF at `hello@kubewaf.io`. A release copies that file onto the `artifacthub` branch only when the branch does not already have one, and the copy keeps `repositoryID`. A later release does not replace an existing copy, so change the id or owner on `main` and on the `artifacthub` branch together.
 
    Catalog text (display name, description, Headlamp compatibility) lives in [`artifacthub.template.yml`](artifacthub.template.yml). The publisher fills `version`, `createdAt`, `headlamp/plugin/archive-url`, and `headlamp/plugin/archive-checksum`.
 
