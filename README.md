@@ -38,18 +38,22 @@ npm ci
 npm run build
 mkdir -p "${HOME}/.config/Headlamp/plugins/kubewaf"
 cp package.json "${HOME}/.config/Headlamp/plugins/kubewaf/package.json"
-cp -a dist "${HOME}/.config/Headlamp/plugins/kubewaf/dist"
+cp dist/main.js "${HOME}/.config/Headlamp/plugins/kubewaf/main.js"
 ```
 
-Restart Headlamp. The `main` field points at `dist/main.js`.
+Restart Headlamp. It loads `main.js` from the plugin directory.
 
-To run stock Headlamp with only this plugin, point `-plugins-dir` at a directory whose only subdirectory is `kubewaf`:
+To run stock Headlamp v0.46 with only this plugin, point `-plugins-dir` at a directory whose only plugin subdirectory is `kubewaf`, and point the static and user plugin directories at empty directories:
 
 ```sh
-headlamp -plugins-dir /path/to/plugins -kubeconfig "${HOME}/.kube/config"
+headlamp \
+  -kubeconfig "${HOME}/.kube/config" \
+  -plugins-dir /path/to/plugins \
+  -user-plugins-dir /path/to/empty \
+  -listen-addr 0.0.0.0
 ```
 
-`/path/to/plugins/kubewaf` must contain `package.json` and `dist/main.js`. The container image `ghcr.io/headlamp-k8s/headlamp:v0.46.0` accepts the same flags.
+`/path/to/plugins/kubewaf` must contain `package.json` and `main.js`. The container image `ghcr.io/headlamp-k8s/headlamp:v0.46.0` accepts the same flags. Mount an empty directory on `/headlamp/static-plugins` when using that image, because the image also ships a Prometheus plugin there.
 
 ## License
 

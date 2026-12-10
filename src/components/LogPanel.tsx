@@ -34,9 +34,12 @@ type PodInstance = InstanceType<typeof K8s.ResourceClasses.Pod>;
 
 export function LogPanel({
   hints,
+  policyRef,
   onCreateExclusion,
 }: {
   hints: DataPlaneHints;
+  /** namespace/name. Lines that name another policy are hidden. */
+  policyRef?: string;
   onCreateExclusion: (row: LogRow) => void;
 }) {
   const [pods, podError] = K8s.ResourceClasses.Pod.useList();
@@ -108,7 +111,14 @@ export function LogPanel({
     };
   }, [selectedKey, container, tailLines, follow, refreshToken, ranked.length]);
 
-  const rows = useMemo(() => logRows(parseLogText(raw)), [raw]);
+  const visibleRaw = useMemo(() => rawForPolicy(raw, policyRef), [raw, policyRef]);
+  const rows = useMemo(() => {
+    const parsed = logRows(parseLogText(visibleRaw));
+    if (!policyRef) {
+      return parsed;
+    }
+    return parsed.filter(row => !row.policy || row.policy === policyRef);
+  }, [visibleRaw, policyRef]);
   const hintKey = `${hints.proxyNamespace ?? ''}:${hints.gateways.join(',')}`;
 
   return (
@@ -238,7 +248,7 @@ export function LogPanel({
           ))}
         </TableBody>
       </Table>
-      {raw && (
+      {visibleRaw && (
         <Box
           component="pre"
           sx={{
@@ -253,11 +263,24 @@ export function LogPanel({
             whiteSpace: 'pre-wrap',
           }}
         >
-          {raw.slice(-4000)}
+          {visibleRaw.slice(-4000)}
         </Box>
       )}
     </SectionBox>
   );
+}
+
+function rawForPolicy(raw: string, policyRef?: string): string {
+  if (!policyRef) {
+    return raw;
+  }
+  return raw
+    .split(/\n/)
+    .filter(line => {
+      const named = line.match(/"policy":"([^"]*)"/);
+      return !named || named[1] === policyRef;
+    })
+    .join('\n');
 }
 
 function containerNames(pod: PodInstance | undefined): string[] {

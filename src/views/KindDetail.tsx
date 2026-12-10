@@ -126,6 +126,7 @@ export function KindDetail({
       {info.kind === 'WAFPolicy' && <Findings findings={status.findings} />}
       {info.kind === 'WAFPolicy' && (
         <LogPanel
+          policyRef={`${namespace}/${name}`}
           hints={{
             gateways: targetNodes(namespace, spec.targetRefs)
               .filter(target => target.kind === 'Gateway')
@@ -144,8 +145,8 @@ export function KindDetail({
           policyBody={{
             apiVersion: item.jsonData.apiVersion,
             kind: item.jsonData.kind,
-            metadata: { name: item.metadata?.name, namespace: item.metadata?.namespace },
-            spec: { customRules: Array.isArray(spec.customRules) ? spec.customRules : [] },
+            metadata: item.jsonData.metadata,
+            spec: spec,
           }}
           onClose={() => setLogRow(null)}
         />

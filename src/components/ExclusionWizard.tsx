@@ -55,8 +55,8 @@ export function ExclusionWizard({
   policyBody?: {
     apiVersion?: string;
     kind?: string;
-    metadata?: { name?: string; namespace?: string };
-    spec?: { customRules?: unknown[] };
+    metadata?: { name?: string; namespace?: string; resourceVersion?: string };
+    spec?: { customRules?: unknown[] } & Record<string, unknown>;
   };
   onClose: () => void;
 }) {
@@ -139,7 +139,11 @@ export function ExclusionWizard({
         await ApiProxy.apply({
           apiVersion: policyBody?.apiVersion || 'waf.kubewaf.io/v1alpha1',
           kind: policyBody?.kind || 'WAFPolicy',
-          metadata: { name: policyName, namespace: policyNamespace },
+          metadata: {
+            ...policyBody?.metadata,
+            name: policyName,
+            namespace: policyNamespace,
+          },
           spec: { ...policyBody?.spec, customRules },
         });
       }
