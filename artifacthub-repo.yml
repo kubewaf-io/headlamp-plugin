@@ -1,5 +1,4 @@
-# Artifact Hub assigns repositoryID after the artifacthub branch is registered.
-# Add that id here and on the artifacthub branch. See RELEASING.md.
+repositoryID: 9e1bb371-672c-44c1-8a17-2e9c07cd2b38
 owners:
   - name: kubeWAF
     email: hello@kubewaf.io
