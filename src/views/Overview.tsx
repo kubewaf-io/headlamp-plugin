@@ -10,10 +10,14 @@
 
 import { Link, SectionBox } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Alert, Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ObjectLink } from '../components/common';
+import { ScoreMark } from '../components/ScoreMark';
 import { countByKind, crdInstalled, ListedObject, useCatalog, useCrdState } from '../hooks';
-import { KindInfo,KINDS } from '../kinds';
+import { KindInfo, KINDS } from '../kinds';
 import { asConditions, Condition, failingConditions } from '../logic/conditions';
+import { Grade, gradeFor, parsePosture, PostureScore } from '../logic/posture';
 
 export function Overview() {
   const crds = useCrdState();
@@ -60,6 +64,7 @@ export function Overview() {
           <CountCard key={kind.id} kind={kind} count={counts[kind.kind] ?? 0} />
         ))}
       </Box>
+      <GradeBoard items={catalog.items} />
       <SectionBox title="Needs attention">
         {attention.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
@@ -97,6 +102,81 @@ export function Overview() {
         )}
       </SectionBox>
     </Box>
+  );
+}
+
+const GRADES: Grade[] = ['A', 'B', 'C', 'D', 'F'];
+
+function GradeBoard({ items }: { items: ListedObject[] }) {
+  const theme = useTheme();
+  const policies = items
+    .filter(item => item.jsonData.kind === 'WAFPolicy')
+    .map(item => ({
+      namespace: item.metadata?.namespace ?? '',
+      name: item.metadata?.name ?? '',
+      score: parsePosture(item.jsonData.status),
+    }));
+  const counts = GRADES.map(grade => ({
+    grade,
+    count: policies.filter(policy => policy.score?.grade === grade).length,
+  }));
+  const unscored = policies.filter(policy => !policy.score).length;
+  const lowest = policies
+    .filter((policy): policy is { namespace: string; name: string; score: PostureScore } => Boolean(policy.score))
+    .sort((left, right) => left.score.value - right.score.value || left.name.localeCompare(right.name));
+  return (
+    <SectionBox title="Posture grades">
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Grades come from status.score. A policy with no score has not been computed yet.
+        {unscored > 0 ? ` ${unscored} ${unscored === 1 ? 'policy has' : 'policies have'} no score.` : ''}
+      </Typography>
+      <Box sx={{ width: '100%', height: 220, mb: 2 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={counts}>
+            <CartesianGrid stroke={theme.palette.divider} />
+            <XAxis dataKey="grade" stroke={theme.palette.text.secondary} />
+            <YAxis allowDecimals={false} stroke={theme.palette.text.secondary} />
+            <Tooltip
+              contentStyle={{
+                background: theme.palette.background.paper,
+                border: `1px solid ${theme.palette.divider}`,
+                color: theme.palette.text.primary,
+              }}
+            />
+            <Bar dataKey="count" fill={theme.palette.primary.main} name="Policies" />
+          </BarChart>
+        </ResponsiveContainer>
+      </Box>
+      <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
+        Lowest scores
+      </Typography>
+      {lowest.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">
+          No WAFPolicy has a score yet.
+        </Typography>
+      ) : (
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Policy</TableCell>
+              <TableCell>Score</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {lowest.map(policy => (
+              <TableRow key={`${policy.namespace}/${policy.name}`}>
+                <TableCell>
+                  <ObjectLink kind="WAFPolicy" namespace={policy.namespace} name={policy.name} />
+                </TableCell>
+                <TableCell>
+                  <ScoreMark value={policy.score.value} grade={policy.score.grade || gradeFor(policy.score.value)} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </SectionBox>
   );
 }
 

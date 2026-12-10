@@ -24,11 +24,15 @@ import { ConditionStatus, MissingCrd, ObjectLink } from '../components/common';
 import { ExclusionWizard } from '../components/ExclusionWizard';
 import { LogPanel } from '../components/LogPanel';
 import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
+import { ScoreCard } from '../components/ScoreCard';
+import { ScoreMark } from '../components/ScoreMark';
+import { ScoringRules } from '../components/ScoringRules';
 import { crdInstalled, useCatalog, useCrdState } from '../hooks';
 import { kindById } from '../kinds';
 import { LogRow } from '../logic/blocklog';
 import { asConditions, findCondition } from '../logic/conditions';
-import { allowedNamespacesOf, asNumber, asString, objectRefs, specOf, statusOf } from '../logic/objects';
+import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
+import { parsePosture, scoreMarkKeys, scoringRules } from '../logic/posture';
 import { resolvePolicy } from '../logic/resolve';
 import { resourceClassFor } from '../resources';
 
@@ -75,6 +79,22 @@ export function KindDetail({
 
   const rulesResolved = findCondition(conditions, 'RulesResolved');
   const access = allowedNamespacesOf(spec);
+  const posture = info.kind === 'WAFPolicy' ? parsePosture(status) : undefined;
+  const marks =
+    posture && resolution
+      ? scoreMarkKeys(
+          scoringRules(
+            posture.findings,
+            [...resolution.ruleSets, ...resolution.objects].map(node => ({
+              kind: node.kind,
+              namespace: node.namespace,
+              name: node.name,
+              labels: node.object?.labels,
+            })),
+            { kind: 'WAFPolicy', namespace, name }
+          )
+        )
+      : [];
 
   return (
     <>
@@ -93,6 +113,9 @@ export function KindDetail({
               }
             : { name: 'Status', value: 'This kind has no status subresource' },
           ...summaryRows(info.kind, spec, status),
+          info.kind === 'WAFPolicy'
+            ? { name: 'Score', value: <ScoreMark value={posture?.value} grade={posture?.grade} /> }
+            : { name: 'Score', value: '', hide: true },
         ]}
       />
       {info.kind === 'WAFPolicy' && resolution && (
@@ -104,6 +127,7 @@ export function KindDetail({
           rulesResolved={rulesResolved}
           targets={targetNodes(namespace, spec.targetRefs)}
           resolution={resolution}
+          scoreMarks={marks}
         />
       )}
       {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
@@ -123,7 +147,19 @@ export function KindDetail({
           <ConditionsTable resource={item.jsonData} showLastUpdate />
         </SectionBox>
       )}
-      {info.kind === 'WAFPolicy' && <Findings findings={status.findings} />}
+      {info.kind === 'WAFPolicy' && <ScoreCard score={posture} />}
+      {info.kind === 'WAFPolicy' && (
+        <ScoringRules
+          score={posture}
+          resolved={[...(resolution?.ruleSets ?? []), ...(resolution?.objects ?? [])].map(node => ({
+            kind: node.kind,
+            namespace: node.namespace,
+            name: node.name,
+            labels: node.object?.labels,
+          }))}
+          policy={{ kind: 'WAFPolicy', namespace, name }}
+        />
+      )}
       {info.kind === 'WAFPolicy' && (
         <LogPanel
           policyRef={`${namespace}/${name}`}
@@ -174,7 +210,6 @@ function summaryRows(
   if (kind === 'WAFPolicy') {
     add('Mode', spec.mode || 'Blocking');
     add('Inspection', spec.inspection || 'RequestOnly');
-    add('Score', scoreText(status.score));
     add('CRS version', status.crsVersion);
     add('Rules loaded', status.rulesLoaded);
     add('Envoy extension policy', status.envoyExtensionPolicyName);
@@ -277,47 +312,8 @@ function RefTable({
   );
 }
 
-function Findings({ findings }: { findings: unknown }) {
-  if (!Array.isArray(findings) || findings.length === 0) {
-    return null;
-  }
-  return (
-    <SectionBox title="Findings">
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>Points</TableCell>
-            <TableCell>Rule</TableCell>
-            <TableCell>Reason</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {findings.map((finding, index) => {
-            const row = record(finding);
-            return (
-              <TableRow key={`${String(row.reason)}-${index}`}>
-                <TableCell>{String(row.points ?? '')}</TableCell>
-                <TableCell>{String(row.ruleId ?? '')}</TableCell>
-                <TableCell>{String(row.reason ?? '')}</TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </SectionBox>
-  );
-}
-
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-}
-
-function scoreText(value: unknown): string {
-  const score = record(value);
-  if (asNumber(score.value) === undefined && !score.grade) {
-    return '';
-  }
-  return `${String(score.value ?? '')} ${String(score.grade ?? '')}`.trim();
 }
 
 function arrayText(value: unknown): string {

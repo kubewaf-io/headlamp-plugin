@@ -11,11 +11,13 @@
 import { Link, Loader, ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Alert } from '@mui/material';
 import { ConditionStatus, MissingCrd } from '../components/common';
+import { ScoreMark } from '../components/ScoreMark';
 import { crdInstalled, useCrdState } from '../hooks';
 import { kindById } from '../kinds';
 import { namespaceFrom } from '../logic/access';
 import { asConditions, findCondition } from '../logic/conditions';
 import { allowedNamespacesOf, asString, specOf } from '../logic/objects';
+import { parsePosture } from '../logic/posture';
 import { resourceClassFor } from '../resources';
 
 export function KindList({ kindId }: { kindId: string }) {
@@ -64,13 +66,17 @@ function nameColumn(routeName: string) {
 
 interface ListItem {
   metadata?: { name?: string; namespace?: string };
-  jsonData: { spec?: unknown; status?: { conditions?: unknown } };
+  jsonData: { spec?: unknown; status?: { conditions?: unknown; score?: unknown; findings?: unknown } };
 }
 
 function extraColumns(id: string) {
   switch (id) {
     case 'wafpolicies':
-      return [textColumn('Mode', item => asString(specOf(item.jsonData).mode) || 'Blocking'), rulesResolvedColumn()];
+      return [
+        textColumn('Mode', item => asString(specOf(item.jsonData).mode) || 'Blocking'),
+        rulesResolvedColumn(),
+        scoreColumn(),
+      ];
     case 'rulesets':
       return [
         textColumn('From', item => namespaceFrom(allowedNamespacesOf(specOf(item.jsonData)))),
@@ -114,6 +120,18 @@ function readyColumn() {
     label: 'Ready',
     getValue: (item: ListItem) => findCondition(conditions(item), 'Ready')?.status ?? '',
     render: (item: ListItem) => <ConditionStatus condition={findCondition(conditions(item), 'Ready')} />,
+  };
+}
+
+function scoreColumn() {
+  return {
+    id: 'score',
+    label: 'Score',
+    getValue: (item: ListItem) => parsePosture(item.jsonData.status)?.value ?? -1,
+    render: (item: ListItem) => {
+      const score = parsePosture(item.jsonData.status);
+      return <ScoreMark value={score?.value} grade={score?.grade} />;
+    },
   };
 }
 

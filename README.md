@@ -7,7 +7,9 @@ The sidebar section **kubeWAF** lists every kind the operator installs:
 - WAFPolicy, RuleSet, CRS, Include, Exclusion
 - SecRule, SecAction
 
-Detail pages show status conditions, related objects, and Kubernetes Events. A WAFPolicy page draws the attachment flow (targets, policy, rule sets, and the CRS, includes, exclusions, and rules those sets expand to) and tails data-plane logs. Block lines use the operator's JSON summary (`kubewaf.block` / `kubewaf.detect`, schema v1 or v2). From a parsed line you can create an Exclusion with the real CRD shape.
+Detail pages show status conditions, related objects, and Kubernetes Events. A WAFPolicy page shows the operator posture score (`status.score`: value 0–100 and grade A–F), each scoring rule against its maximum, and the findings that explain the points. The attachment diagram marks a node when a failing rule names it. The page also draws the flow from the policy through rule sets to CRS, includes, exclusions, and rules, and tails data-plane logs.
+
+The exclusion wizard does not call `POST /v1/score`. That listener is off unless the chart enables it, and it requires a bearer token. The plugin does not estimate a new score on the client. Block lines use the operator's JSON summary (`kubewaf.block` / `kubewaf.detect`, schema v1 or v2). From a parsed line you can create an Exclusion with the real CRD shape.
 
 If the CRDs are not installed, the pages say so instead of failing.
 

@@ -33,6 +33,7 @@ export function PolicyGraph({
   rulesResolved,
   targets,
   resolution,
+  scoreMarks = [],
 }: {
   policyNamespace: string;
   policyName: string;
@@ -41,6 +42,8 @@ export function PolicyGraph({
   rulesResolved?: Condition;
   targets: TargetNode[];
   resolution: PolicyResolution;
+  /** Kind/namespace/name keys for nodes a failing scoring rule is about. */
+  scoreMarks?: string[];
 }) {
   const theme = useTheme();
   const tone = conditionTone(rulesResolved);
@@ -79,6 +82,7 @@ export function PolicyGraph({
             tone={tone || 'warning'}
             detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`].filter(Boolean).join(' · ')}
             status={<StatusLabel status={tone}>{conditionLabel(rulesResolved, 'No condition')}</StatusLabel>}
+            marked={scoreMarks.includes(`WAFPolicy/${policyNamespace}/${policyName}`)}
           />
         </NodeRow>
         <DownArrow />
@@ -86,7 +90,9 @@ export function PolicyGraph({
           {resolution.ruleSets.length === 0 ? (
             <FlowNode kind="RuleSet" title="None" tone="" detail="No ruleSetRefs" />
           ) : (
-            resolution.ruleSets.map(node => <ResolvedCard key={cardKey(node)} node={node} />)
+            resolution.ruleSets.map(node => (
+              <ResolvedCard key={cardKey(node)} node={node} marked={scoreMarks.includes(markKey(node))} />
+            ))
           )}
         </NodeRow>
         <DownArrow />
@@ -94,7 +100,9 @@ export function PolicyGraph({
           {resolution.objects.length === 0 ? (
             <FlowNode kind="Objects" title="None" tone="" detail="No CRS, includes, exclusions, or rules" />
           ) : (
-            resolution.objects.map(node => <ResolvedCard key={cardKey(node)} node={node} />)
+            resolution.objects.map(node => (
+              <ResolvedCard key={cardKey(node)} node={node} marked={scoreMarks.includes(markKey(node))} />
+            ))
           )}
         </NodeRow>
       </Box>
@@ -108,6 +116,7 @@ export function PolicyGraph({
         <ToneLabel tone="success">Ready or present</ToneLabel>
         <ToneLabel tone="warning">Not reported</ToneLabel>
         <ToneLabel tone="error">Not ready or not permitted</ToneLabel>
+        <ToneLabel tone="warning">Affects the score</ToneLabel>
       </Box>
       {resolution.issues.length > 0 && (
         <Box sx={{ mt: 2 }}>
@@ -130,19 +139,22 @@ export function PolicyGraph({
   );
 }
 
-function ResolvedCard({ node }: { node: ResolvedNode }) {
+function ResolvedCard({ node, marked }: { node: ResolvedNode; marked: boolean }) {
   const tone = node.status === 'ok' ? 'success' : node.status === 'warning' ? 'warning' : 'error';
   return (
     <FlowNode
       kind={node.kind}
-      title={
-        <ObjectLink kind={node.kind} namespace={node.namespace} name={node.name} />
-      }
+      title={<ObjectLink kind={node.kind} namespace={node.namespace} name={node.name} />}
       tone={tone}
       detail={node.detail || node.via}
+      marked={marked}
       status={<StatusLabel status={tone}>{node.statusText}</StatusLabel>}
     />
   );
+}
+
+function markKey(node: ResolvedNode): string {
+  return `${node.kind}/${node.namespace}/${node.name}`;
 }
 
 function FlowNode({
@@ -151,12 +163,14 @@ function FlowNode({
   detail,
   tone,
   status,
+  marked = false,
 }: {
   kind: string;
   title: ReactNode;
   detail?: string;
   tone: 'success' | 'warning' | 'error' | '';
   status?: ReactNode;
+  marked?: boolean;
 }) {
   const theme = useTheme();
   const color = tone ? theme.palette[tone].main : theme.palette.divider;
@@ -178,6 +192,7 @@ function FlowNode({
         {title}
       </Typography>
       {status}
+      {marked && <StatusLabel status="warning">Affects the score</StatusLabel>}
       {detail && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           {detail}
