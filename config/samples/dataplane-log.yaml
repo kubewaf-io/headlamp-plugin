@@ -1,0 +1,26 @@
+# A stand-in Envoy proxy that prints kubeWAF block summaries.
+# The lines use the operator's v1 and v2 schemas from internal/blocklog.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: envoy-edge
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: envoy
+    app.kubernetes.io/component: proxy
+    gateway.envoyproxy.io/owning-gateway-name: edge
+    gateway.envoyproxy.io/owning-gateway-namespace: shop
+spec:
+  restartPolicy: Always
+  containers:
+    - name: envoy
+      image: busybox:1.36
+      imagePullPolicy: IfNotPresent
+      command: ["sh", "-c"]
+      args:
+        - |
+          while true; do
+            echo '{"schema":"v2","event":"kubewaf.block","action":"deny","policy":"shop/storefront","policy_kind":"WAFPolicy","route":"shop/HTTPRoute/checkout","host":"shop.example.com","method":"GET","path":"/catalog/item","client_ip":"203.0.113.10","score":"5","threshold":"5","paranoia":"2","request_id":"req-range-1","scores":{"pl1":"0","pl2":"5","pl3":"0","pl4":"0"},"families":{"sqli":"0","xss":"0","rfi":"0","lfi":"0","rce":"0","php":"0","protocol":"5","session":"0"},"matches":".921230%2Fwarning%3AREQUEST_HEADERS%3Arange~","matches_truncated":"0"}'
+            echo '{"event":"kubewaf.block","action":"deny","policy":"shop/storefront","policy_kind":"WAFPolicy","route":"shop/HTTPRoute/checkout","host":"shop.example.com","method":"GET","path":"/catalog/item","client_ip":"203.0.113.10","score":"5","threshold":"5","paranoia":"2","request_id":"req-range-2","rules":[{"id":"921230","msg":"Range header on a media request","variable":"REQUEST_HEADERS:range","severity":"warning"}]}'
+            sleep 20
+          done
