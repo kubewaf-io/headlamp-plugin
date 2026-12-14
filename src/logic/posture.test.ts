@@ -8,7 +8,15 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { gradeFor, parseFindings, parsePosture, scoreMarkKeys, scoringRules } from './posture';
+import {
+  diagramScores,
+  formatPoints,
+  gradeFor,
+  parseFindings,
+  parsePosture,
+  scoreMarkKeys,
+  scoringRules,
+} from './posture';
 
 const findings = [
   { points: 30, reason: 'paranoia 2' },
@@ -144,5 +152,80 @@ describe('posture score', () => {
     expect(tagged?.info).toBe(true);
     expect(untagged?.crowdSec).toBeUndefined();
     expect(untagged?.info).toBe(true);
+  });
+});
+
+describe('diagram score points', () => {
+  const resolved = [
+    { kind: 'CRS', namespace: 'shop', name: 'baseline' },
+    {
+      kind: 'RuleSet',
+      namespace: 'shop',
+      name: 'baseline',
+      labels: { 'kubewaf.io/tier': 'baseline' },
+    },
+    { kind: 'Exclusion', namespace: 'shop', name: 'range-header' },
+    { kind: 'SecRule', namespace: 'shop', name: 'note-header' },
+    { kind: 'CrowdSecCollection', namespace: 'shop', name: 'vpatch' },
+  ];
+  const policy = { kind: 'WAFPolicy', namespace: 'shop', name: 'storefront' };
+
+  it('maps findings onto the same nodes as the score breakdown', () => {
+    const points = diagramScores(
+      [
+        { points: 30, reason: 'paranoia 2' },
+        { points: 15, reason: 'Blocking' },
+        { points: 15, reason: 'baseline RuleSet applied' },
+        {
+          points: -4,
+          reason: 'exclusion shop/range-header removes 921230',
+          ruleId: 921230,
+        },
+        { points: -1, reason: 'SecRule shop/note-header removes a protected rule' },
+        {
+          points: 0,
+          reason: 'CrowdSecCollection shop/vpatch has 2 rules',
+          info: true,
+          ruleCount: 2,
+        },
+        { points: -3, reason: 'sampling percentage 50' },
+      ],
+      resolved,
+      policy,
+      resolved
+    );
+    expect(points.nodes['CRS/shop/baseline']).toMatchObject({ plus: 30, minus: 0, net: 30 });
+    expect(points.nodes['WAFPolicy/shop/storefront']).toMatchObject({
+      plus: 15,
+      minus: 0,
+      net: 15,
+    });
+    expect(points.nodes['RuleSet/shop/baseline']).toMatchObject({ plus: 15, minus: 0 });
+    expect(points.nodes['Exclusion/shop/range-header'].findings[0]).toMatchObject({
+      points: -4,
+      ruleId: 921230,
+    });
+    expect(points.nodes['SecRule/shop/note-header']).toMatchObject({ minus: 1, net: -1 });
+    expect(points.nodes['CrowdSecCollection/shop/vpatch']).toMatchObject({
+      plus: 0,
+      minus: 0,
+      net: 0,
+    });
+    expect(points.other.map(item => item.reason)).toEqual(['sampling percentage 50']);
+    expect(points).toMatchObject({ plus: 60, minus: 8, net: 52 });
+    expect(formatPoints(5)).toBe('+5');
+    expect(formatPoints(-12)).toBe('−12');
+    expect(formatPoints(0)).toBe('0');
+  });
+
+  it('leaves a finding for an object that is not on the diagram in other', () => {
+    const points = diagramScores(
+      [{ points: -2, reason: 'exclusion other/missing removes 1', ruleId: 1 }],
+      resolved,
+      policy,
+      resolved
+    );
+    expect(points.nodes['Exclusion/other/missing']).toBeUndefined();
+    expect(points.other[0].reason).toContain('exclusion other/missing');
   });
 });

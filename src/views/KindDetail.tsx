@@ -48,7 +48,7 @@ import {
   translatedRuleIds,
 } from '../logic/crowdsec';
 import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
-import { parsePosture, scoreMarkKeys, scoringRules } from '../logic/posture';
+import { diagramScores, parsePosture } from '../logic/posture';
 import { resolvePolicy } from '../logic/resolve';
 import { resourceClassFor } from '../resources';
 
@@ -112,21 +112,23 @@ export function KindDetail({
   const ready = findCondition(conditions, 'Ready');
   const access = allowedNamespacesOf(spec);
   const posture = info.kind === 'WAFPolicy' ? parsePosture(status) : undefined;
-  const marks =
+  const scoreNodes = [...(resolution?.ruleSets ?? []), ...(resolution?.objects ?? [])].map(
+    node => ({
+      kind: node.kind,
+      namespace: node.namespace,
+      name: node.name,
+      labels: node.object?.labels,
+    })
+  );
+  const points =
     posture && resolution
-      ? scoreMarkKeys(
-          scoringRules(
-            posture.findings,
-            [...resolution.ruleSets, ...resolution.objects].map(node => ({
-              kind: node.kind,
-              namespace: node.namespace,
-              name: node.name,
-              labels: node.object?.labels,
-            })),
-            { kind: 'WAFPolicy', namespace, name }
-          )
+      ? diagramScores(
+          posture.findings,
+          scoreNodes,
+          { kind: 'WAFPolicy', namespace, name },
+          scoreNodes
         )
-      : [];
+      : undefined;
 
   return (
     <>
@@ -162,7 +164,8 @@ export function KindDetail({
           rulesResolved={rulesResolved}
           targets={targetNodes(namespace, spec.targetRefs)}
           resolution={resolution}
-          scoreMarks={marks}
+          posture={posture}
+          points={points}
         />
       )}
       {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
