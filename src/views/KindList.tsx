@@ -8,9 +8,9 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { Link, Loader, ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { Loader, ResourceListView } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import { Alert } from '@mui/material';
-import { ConditionStatus, MissingCrd } from '../components/common';
+import { ConditionStatus, MissingCrd, NamespaceLink, RouteLink } from '../components/common';
 import { ScoreMark } from '../components/ScoreMark';
 import { crdInstalled, useCrdState } from '../hooks';
 import { kindById } from '../kinds';
@@ -42,7 +42,7 @@ export function KindList({ kindId }: { kindId: string }) {
         id={`kubewaf-${info.id}`}
         enableRowActions={false}
         enableRowSelection={false}
-        columns={['namespace', nameColumn(info.detailRoute), ...extraColumns(info.id), 'age']}
+        columns={[nameColumn(info.detailRoute), namespaceColumn(), ...extraColumns(info.id), 'age']}
       />
     </>
   );
@@ -53,14 +53,27 @@ function nameColumn(routeName: string) {
     id: 'name',
     label: 'Name',
     getValue: (item: ListItem) => item.metadata?.name ?? '',
-    render: (item: ListItem) => (
-      <Link
-        routeName={routeName}
-        params={{ namespace: item.metadata?.namespace ?? '', name: item.metadata?.name ?? '' }}
-      >
-        {item.metadata?.name}
-      </Link>
-    ),
+    render: (item: ListItem) => {
+      const namespace = item.metadata?.namespace ?? '';
+      const name = item.metadata?.name ?? '';
+      if (!namespace || !name) {
+        return name;
+      }
+      return (
+        <RouteLink routeName={routeName} params={{ namespace, name }}>
+          {name}
+        </RouteLink>
+      );
+    },
+  };
+}
+
+function namespaceColumn() {
+  return {
+    id: 'namespace',
+    label: 'Namespace',
+    getValue: (item: ListItem) => item.metadata?.namespace ?? '',
+    render: (item: ListItem) => <NamespaceLink namespace={item.metadata?.namespace ?? ''} />,
   };
 }
 

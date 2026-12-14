@@ -8,11 +8,60 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { Link, SectionBox, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Alert, Box } from '@mui/material';
+import { Router } from '@kinvolk/headlamp-plugin/lib';
+import { SectionBox, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
+import { Alert, Box, Link as MuiLink } from '@mui/material';
 import { ReactNode } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { detailRouteForKind, KindInfo } from '../kinds';
 import { Condition, conditionLabel, conditionTone, Tone } from '../logic/conditions';
+
+/** Headlamp pages for kinds this plugin does not own. */
+const HEADLAMP_KIND_ROUTES: Record<string, string> = {
+  Gateway: 'gateway',
+  HTTPRoute: 'httproute',
+  GRPCRoute: 'grpcroute',
+};
+
+/**
+ * Full-page link. Headlamp's Link opens a side drawer for kinds it knows,
+ * including Namespace, and that click handler blocks ctrl-click and middle-click.
+ * This anchor uses the same route URL and leaves those clicks to the browser.
+ */
+export function RouteLink({
+  routeName,
+  params,
+  children,
+}: {
+  routeName: string;
+  params?: Record<string, string>;
+  children: ReactNode;
+}) {
+  const to = Router.createRouteURL(routeName, params);
+  if (!to) {
+    return <>{children}</>;
+  }
+  return (
+    <MuiLink component={RouterLink} to={to}>
+      {children}
+    </MuiLink>
+  );
+}
+
+export function NamespaceLink({ namespace }: { namespace: string }) {
+  if (!namespace) {
+    return null;
+  }
+  return (
+    <RouteLink routeName="namespace" params={{ name: namespace }}>
+      {namespace}
+    </RouteLink>
+  );
+}
+
+export function routeForKind(kind: string): string | undefined {
+  return detailRouteForKind(kind) ?? HEADLAMP_KIND_ROUTES[kind];
+}
 
 export function ConditionStatus({
   condition,
@@ -41,19 +90,22 @@ export function ObjectLink({
   namespace?: string;
   name: string;
 }) {
-  const routeName = detailRouteForKind(kind);
-  if (!routeName || !namespace || name.startsWith('(')) {
-    return (
-      <>
-        {namespace ? `${namespace}/` : ''}
+  const routeName = routeForKind(kind);
+  const linkedName =
+    routeName && namespace && !name.startsWith('(') ? (
+      <RouteLink routeName={routeName} params={{ namespace, name }}>
         {name}
-      </>
+      </RouteLink>
+    ) : (
+      name
     );
+  if (!namespace) {
+    return <>{linkedName}</>;
   }
   return (
-    <Link routeName={routeName} params={{ namespace, name }}>
-      {namespace}/{name}
-    </Link>
+    <>
+      <NamespaceLink namespace={namespace} />/{linkedName}
+    </>
   );
 }
 
