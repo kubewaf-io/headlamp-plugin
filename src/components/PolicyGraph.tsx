@@ -10,13 +10,22 @@
 
 import { Icon } from '@iconify/react';
 import { SectionBox, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Alert, Box, Paper, Typography } from '@mui/material';
+import { Alert, Box, Chip, Paper, Tooltip, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { ReactNode } from 'react';
 import { Condition, conditionLabel, conditionTone } from '../logic/conditions';
 import { asString } from '../logic/objects';
+import {
+  DiagramPoint,
+  DiagramPoints,
+  formatPoints,
+  nodeKey,
+  NodePoints,
+  PostureScore,
+} from '../logic/posture';
 import { PolicyResolution, ResolvedNode } from '../logic/resolve';
 import { ObjectLink, ToneLabel } from './common';
+import { ScoreMark } from './ScoreMark';
 
 export interface TargetNode {
   group: string;
@@ -33,7 +42,8 @@ export function PolicyGraph({
   rulesResolved,
   targets,
   resolution,
-  scoreMarks = [],
+  posture,
+  points,
 }: {
   policyNamespace: string;
   policyName: string;
@@ -42,8 +52,9 @@ export function PolicyGraph({
   rulesResolved?: Condition;
   targets: TargetNode[];
   resolution: PolicyResolution;
-  /** Kind/namespace/name keys for nodes a failing scoring rule is about. */
-  scoreMarks?: string[];
+  posture?: PostureScore;
+  /** Finding points placed on diagram nodes. */
+  points?: DiagramPoints;
 }) {
   const theme = useTheme();
   const tone = conditionTone(rulesResolved);
@@ -94,7 +105,19 @@ export function PolicyGraph({
                 {conditionLabel(rulesResolved, 'No condition')}
               </StatusLabel>
             }
-            marked={scoreMarks.includes(`WAFPolicy/${policyNamespace}/${policyName}`)}
+            points={bucket(points, 'WAFPolicy', policyNamespace, policyName)}
+            summary={
+              posture ? (
+                <Box sx={{ mt: 0.5 }}>
+                  <ScoreMark value={posture.value} grade={posture.grade} />
+                  {points && (
+                    <Typography variant="caption" color="text.secondary" component="div">
+                      All findings +{points.plus} / −{points.minus}
+                    </Typography>
+                  )}
+                </Box>
+              ) : undefined
+            }
           />
         </NodeRow>
         <DownArrow />
@@ -103,11 +126,7 @@ export function PolicyGraph({
             <FlowNode kind="RuleSet" title="None" tone="" detail="No ruleSetRefs" />
           ) : (
             resolution.ruleSets.map(node => (
-              <ResolvedCard
-                key={cardKey(node)}
-                node={node}
-                marked={scoreMarks.includes(markKey(node))}
-              />
+              <ResolvedCard key={cardKey(node)} node={node} points={bucketFor(points, node)} />
             ))
           )}
         </NodeRow>
@@ -122,11 +141,7 @@ export function PolicyGraph({
             />
           ) : (
             resolution.objects.map(node => (
-              <ResolvedCard
-                key={cardKey(node)}
-                node={node}
-                marked={scoreMarks.includes(markKey(node))}
-              />
+              <ResolvedCard key={cardKey(node)} node={node} points={bucketFor(points, node)} />
             ))
           )}
         </NodeRow>
@@ -141,8 +156,25 @@ export function PolicyGraph({
         <ToneLabel tone="success">Ready or present</ToneLabel>
         <ToneLabel tone="warning">Not reported</ToneLabel>
         <ToneLabel tone="error">Not ready or not permitted</ToneLabel>
-        <ToneLabel tone="warning">Affects the score</ToneLabel>
+        <Chip size="small" color="success" label="+N" />
+        <Chip size="small" color="error" label="−N" />
+        <Chip size="small" variant="outlined" label="0" />
       </Box>
+      <Typography variant="caption" color="text.secondary">
+        Green points were added. Red points were subtracted. A zero is an info finding and does not
+        change the score. Several findings on one node show the plus total and the minus total.
+      </Typography>
+      {points && points.other.length > 0 && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="subtitle2">Other findings</Typography>
+          {points.other.map((item, index) => (
+            <Typography key={`${item.reason}-${index}`} variant="body2" color="text.secondary">
+              {formatPoints(item.points)}
+              {item.ruleId ? ` rule ${item.ruleId}` : ''} {item.reason}
+            </Typography>
+          ))}
+        </Box>
+      )}
       {resolution.issues.length > 0 && (
         <Box sx={{ mt: 2 }}>
           {resolution.issues.slice(0, 6).map(issue => (
@@ -164,7 +196,7 @@ export function PolicyGraph({
   );
 }
 
-function ResolvedCard({ node, marked }: { node: ResolvedNode; marked: boolean }) {
+function ResolvedCard({ node, points }: { node: ResolvedNode; points?: NodePoints }) {
   const tone = node.status === 'ok' ? 'success' : node.status === 'warning' ? 'warning' : 'error';
   return (
     <FlowNode
@@ -172,14 +204,18 @@ function ResolvedCard({ node, marked }: { node: ResolvedNode; marked: boolean })
       title={<ObjectLink kind={node.kind} namespace={node.namespace} name={node.name} />}
       tone={tone}
       detail={node.detail || node.via}
-      marked={marked}
+      points={points}
       status={<StatusLabel status={tone}>{node.statusText}</StatusLabel>}
     />
   );
 }
 
-function markKey(node: ResolvedNode): string {
-  return `${node.kind}/${node.namespace}/${node.name}`;
+function bucket(points: DiagramPoints | undefined, kind: string, namespace: string, name: string) {
+  return points?.nodes[nodeKey(kind, namespace, name)];
+}
+
+function bucketFor(points: DiagramPoints | undefined, node: ResolvedNode) {
+  return bucket(points, node.kind, node.namespace, node.name);
 }
 
 function FlowNode({
@@ -188,14 +224,16 @@ function FlowNode({
   detail,
   tone,
   status,
-  marked = false,
+  points,
+  summary,
 }: {
   kind: string;
   title: ReactNode;
   detail?: string;
   tone: 'success' | 'warning' | 'error' | '';
   status?: ReactNode;
-  marked?: boolean;
+  points?: NodePoints;
+  summary?: ReactNode;
 }) {
   const theme = useTheme();
   const color = tone ? theme.palette[tone].main : theme.palette.divider;
@@ -217,13 +255,49 @@ function FlowNode({
         {title}
       </Typography>
       {status}
-      {marked && <StatusLabel status="warning">Affects the score</StatusLabel>}
+      {summary}
+      <PointBadges bucket={points} />
       {detail && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           {detail}
         </Typography>
       )}
     </Paper>
+  );
+}
+
+function PointBadges({ bucket }: { bucket?: NodePoints }) {
+  if (!bucket || bucket.findings.length === 0) {
+    return null;
+  }
+  return (
+    <Tooltip title={<FindingTip findings={bucket.findings} />}>
+      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
+        {bucket.plus > 0 && <Chip size="small" color="success" label={`+${bucket.plus}`} />}
+        {bucket.minus > 0 && <Chip size="small" color="error" label={`−${bucket.minus}`} />}
+        {bucket.plus === 0 && bucket.minus === 0 && (
+          <Chip size="small" variant="outlined" label="0" />
+        )}
+        {bucket.findings.length > 1 && bucket.plus > 0 && bucket.minus > 0 && (
+          <Typography variant="caption" color="text.secondary">
+            sum {formatPoints(bucket.net)}
+          </Typography>
+        )}
+      </Box>
+    </Tooltip>
+  );
+}
+
+function FindingTip({ findings }: { findings: DiagramPoint[] }) {
+  return (
+    <Box>
+      {findings.map((item, index) => (
+        <Typography key={`${item.reason}-${index}`} variant="caption" component="div">
+          {formatPoints(item.points)}
+          {item.ruleId ? ` rule ${item.ruleId}` : ''} {item.reason}
+        </Typography>
+      ))}
+    </Box>
   );
 }
 

@@ -220,6 +220,120 @@ export function nodeKey(kind: string, namespace: string, name: string): string {
   return `${kind}/${namespace}/${name}`;
 }
 
+export interface DiagramPoint {
+  points: number;
+  reason: string;
+  ruleId?: number;
+  info?: boolean;
+}
+
+export interface NodePoints {
+  plus: number;
+  minus: number;
+  net: number;
+  findings: DiagramPoint[];
+}
+
+export interface DiagramPoints {
+  /** Keyed by kind/namespace/name for nodes drawn on the policy diagram. */
+  nodes: Record<string, NodePoints>;
+  other: DiagramPoint[];
+  plus: number;
+  minus: number;
+  net: number;
+}
+
+const DIAGRAM_KINDS = [
+  'WAFPolicy',
+  'RuleSet',
+  'CRS',
+  'Include',
+  'Exclusion',
+  'SecRule',
+  'SecAction',
+  'CrowdSecCollection',
+] as const;
+
+const KIND_PREFIX =
+  /^(?:Exclusion|SecRule|SecAction|Include|CRS|CrowdSecCollection|RuleSet|WAFPolicy|csc)\s+([^/\s]+)\/(\S+)/i;
+
+/**
+ * Place each published finding on the diagram node scoringRules already names.
+ * A reason that starts with "<Kind> namespace/name" is the fallback when that
+ * match is empty. Findings that still name nothing on the diagram are other.
+ */
+export function diagramScores(
+  findings: Finding[],
+  resolved: ResolvedRef[],
+  policy: ScoreResource,
+  present: ScoreResource[]
+): DiagramPoints {
+  const presentKeys = new Set(present.map(item => nodeKey(item.kind, item.namespace, item.name)));
+  presentKeys.add(nodeKey(policy.kind, policy.namespace, policy.name));
+  const nodes: Record<string, NodePoints> = {};
+  const other: DiagramPoint[] = [];
+  let plus = 0;
+  let minus = 0;
+  for (const rule of scoringRules(findings, resolved, policy)) {
+    if (!rule.reason) {
+      continue;
+    }
+    const point: DiagramPoint = {
+      points: rule.earned,
+      reason: rule.reason,
+      ruleId: rule.ruleId,
+      info: rule.info,
+    };
+    if (point.points > 0) {
+      plus += point.points;
+    } else if (point.points < 0) {
+      minus += -point.points;
+    }
+    const resource = rule.resource ?? kindFromReason(rule.reason);
+    const key = resource ? nodeKey(resource.kind, resource.namespace, resource.name) : '';
+    if (!resource || !presentKeys.has(key)) {
+      other.push(point);
+      continue;
+    }
+    const bucket = nodes[key] ?? { plus: 0, minus: 0, net: 0, findings: [] };
+    bucket.findings.push(point);
+    if (point.points > 0) {
+      bucket.plus += point.points;
+    } else if (point.points < 0) {
+      bucket.minus += -point.points;
+    }
+    bucket.net += point.points;
+    nodes[key] = bucket;
+  }
+  return { nodes, other, plus, minus, net: plus - minus };
+}
+
+export function formatPoints(value: number): string {
+  if (value > 0) {
+    return `+${value}`;
+  }
+  if (value < 0) {
+    return `−${-value}`;
+  }
+  return '0';
+}
+
+function kindFromReason(reason: string): ScoreResource | undefined {
+  const match = KIND_PREFIX.exec(reason);
+  if (!match) {
+    return undefined;
+  }
+  const raw = reason.slice(0, reason.indexOf(' '));
+  const kind =
+    raw.toLowerCase() === 'csc'
+      ? 'CrowdSecCollection'
+      : DIAGRAM_KINDS.find(item => item.toLowerCase() === raw.toLowerCase());
+  if (!kind) {
+    return undefined;
+  }
+  return { kind, namespace: match[1], name: match[2].replace(/[.,:;]+$/, '') };
+}
+
 /** Diagram nodes a failing scoring rule is about. */
 export function scoreMarkKeys(rules: ScoringRule[]): string[] {
   const keys = new Set<string>();
