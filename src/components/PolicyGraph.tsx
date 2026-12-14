@@ -25,7 +25,7 @@ import {
 } from '../logic/posture';
 import { PolicyResolution, ResolvedNode } from '../logic/resolve';
 import { ObjectLink, ToneLabel } from './common';
-import { ScoreMark } from './ScoreMark';
+import { gradeColor } from './ScoreMark';
 
 export interface TargetNode {
   group: string;
@@ -56,7 +56,6 @@ export function PolicyGraph({
   /** Finding points placed on diagram nodes. */
   points?: DiagramPoints;
 }) {
-  const theme = useTheme();
   const tone = conditionTone(rulesResolved);
   return (
     <SectionBox title="How this policy is built">
@@ -68,7 +67,7 @@ export function PolicyGraph({
         {rulesResolved?.message || ''} The controller writes this condition. The diagram reads the
         objects in the cluster.
       </Alert>
-      <Box sx={{ display: 'grid', gap: 1 }}>
+      <Box sx={{ display: 'grid', gap: 0.5, justifyItems: 'center' }}>
         <NodeRow>
           {targets.length === 0 ? (
             <FlowNode
@@ -105,19 +104,7 @@ export function PolicyGraph({
                 {conditionLabel(rulesResolved, 'No condition')}
               </StatusLabel>
             }
-            points={bucket(points, 'WAFPolicy', policyNamespace, policyName)}
-            summary={
-              posture ? (
-                <Box sx={{ mt: 0.5 }}>
-                  <ScoreMark value={posture.value} grade={posture.grade} />
-                  {points && (
-                    <Typography variant="caption" color="text.secondary" component="div">
-                      All findings +{points.plus} / −{points.minus}
-                    </Typography>
-                  )}
-                </Box>
-              ) : undefined
-            }
+            summary={posture ? <PolicyScore posture={posture} points={points} /> : undefined}
           />
         </NodeRow>
         <DownArrow />
@@ -131,20 +118,24 @@ export function PolicyGraph({
           )}
         </NodeRow>
         <DownArrow />
-        <NodeRow>
-          {resolution.objects.length === 0 ? (
+        {resolution.objects.length === 0 ? (
+          <NodeRow>
             <FlowNode
               kind="Objects"
               title="None"
               tone=""
               detail="No CRS, includes, exclusions, collections, or rules"
             />
-          ) : (
-            resolution.objects.map(node => (
-              <ResolvedCard key={cardKey(node)} node={node} points={bucketFor(points, node)} />
-            ))
-          )}
-        </NodeRow>
+          </NodeRow>
+        ) : (
+          chunkBalanced(resolution.objects).map(row => (
+            <NodeRow key={row.map(cardKey).join('|')}>
+              {row.map(node => (
+                <ResolvedCard key={cardKey(node)} node={node} points={bucketFor(points, node)} />
+              ))}
+            </NodeRow>
+          ))
+        )}
       </Box>
       {crsVersion && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
@@ -162,7 +153,7 @@ export function PolicyGraph({
       </Box>
       <Typography variant="caption" color="text.secondary">
         Green points were added. Red points were subtracted. A zero is an info finding and does not
-        change the score. Several findings on one node show the plus total and the minus total.
+        change the score. The policy card sums every finding.
       </Typography>
       {points && points.other.length > 0 && (
         <Box sx={{ mt: 2 }}>
@@ -184,15 +175,39 @@ export function PolicyGraph({
           ))}
         </Box>
       )}
-      <Box
-        sx={{
-          mt: 2,
-          height: 4,
-          borderRadius: 1,
-          backgroundColor: alpha(theme.palette.primary.main, 0.2),
-        }}
-      />
     </SectionBox>
+  );
+}
+
+function chunkBalanced<T>(items: T[]): T[][] {
+  if (items.length <= 4) {
+    return [items];
+  }
+  const midpoint = Math.ceil(items.length / 2);
+  return [items.slice(0, midpoint), items.slice(midpoint)];
+}
+
+function PolicyScore({ posture, points }: { posture: PostureScore; points?: DiagramPoints }) {
+  return (
+    <Box sx={{ mt: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Chip
+          size="small"
+          label={posture.grade}
+          color={gradeColor(posture.grade)}
+          sx={{ fontWeight: 700, minWidth: 32 }}
+        />
+        <Typography variant="body2">
+          {posture.value}
+          /100
+        </Typography>
+      </Box>
+      {points && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          plus +{points.plus} · minus −{points.minus}
+        </Typography>
+      )}
+    </Box>
   );
 }
 
@@ -241,24 +256,33 @@ function FlowNode({
     <Paper
       variant="outlined"
       sx={{
-        p: 1.5,
-        minWidth: 190,
-        maxWidth: 280,
+        width: 236,
+        minHeight: 148,
+        p: 1.75,
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
         borderColor: color,
-        backgroundColor: tone ? alpha(color, 0.08) : 'transparent',
+        backgroundColor: tone
+          ? alpha(color, theme.palette.mode === 'dark' ? 0.18 : 0.08)
+          : 'background.paper',
       }}
     >
-      <Typography variant="caption" color="text.secondary">
-        {kind}
-      </Typography>
-      <Typography variant="subtitle2" sx={{ wordBreak: 'break-word' }}>
+      <Box
+        sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}
+      >
+        <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.3 }}>
+          {kind}
+        </Typography>
+        <PointBadges bucket={points} />
+      </Box>
+      <Typography variant="subtitle2" sx={{ mt: 0.75, wordBreak: 'break-word', lineHeight: 1.35 }}>
         {title}
       </Typography>
-      {status}
+      {status && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>{status}</Box>}
       {summary}
-      <PointBadges bucket={points} />
       {detail && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 'auto', pt: 1 }}>
           {detail}
         </Typography>
       )}
@@ -272,19 +296,24 @@ function PointBadges({ bucket }: { bucket?: NodePoints }) {
   }
   return (
     <Tooltip title={<FindingTip findings={bucket.findings} />}>
-      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', mt: 0.5 }}>
-        {bucket.plus > 0 && <Chip size="small" color="success" label={`+${bucket.plus}`} />}
-        {bucket.minus > 0 && <Chip size="small" color="error" label={`−${bucket.minus}`} />}
-        {bucket.plus === 0 && bucket.minus === 0 && (
-          <Chip size="small" variant="outlined" label="0" />
-        )}
-        {bucket.findings.length > 1 && bucket.plus > 0 && bucket.minus > 0 && (
-          <Typography variant="caption" color="text.secondary">
-            sum {formatPoints(bucket.net)}
-          </Typography>
-        )}
+      <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+        {bucket.plus > 0 && <ScoreChip label={`+${bucket.plus}`} tone="success" />}
+        {bucket.minus > 0 && <ScoreChip label={`−${bucket.minus}`} tone="error" />}
+        {bucket.plus === 0 && bucket.minus === 0 && <ScoreChip label="0" tone="" />}
       </Box>
     </Tooltip>
+  );
+}
+
+function ScoreChip({ label, tone }: { label: string; tone: 'success' | 'error' | '' }) {
+  return (
+    <Chip
+      size="small"
+      color={tone || 'default'}
+      variant={tone ? 'filled' : 'outlined'}
+      label={label}
+      sx={{ height: 22, fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
+    />
   );
 }
 
@@ -303,19 +332,30 @@ function FindingTip({ findings }: { findings: DiagramPoint[] }) {
 
 function NodeRow({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 2,
+        justifyContent: 'center',
+        alignItems: 'stretch',
+        width: '100%',
+      }}
+    >
       {children}
     </Box>
   );
 }
 
 function DownArrow() {
+  const theme = useTheme();
   return (
     <Box
-      sx={{ display: 'flex', justifyContent: 'center', color: 'text.secondary' }}
+      sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 28 }}
       aria-hidden="true"
     >
-      <Icon icon="mdi:arrow-down" width={22} />
+      <Box sx={{ width: '1px', flex: 1, bgcolor: 'divider' }} />
+      <Icon icon="mdi:chevron-down" width={20} color={theme.palette.text.secondary} />
     </Box>
   );
 }
