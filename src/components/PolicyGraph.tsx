@@ -71,7 +71,9 @@ export function PolicyGraph({
               <FlowNode
                 key={`${target.kind}/${target.namespace}/${target.name}`}
                 kind={target.kind || 'Target'}
-                title={`${target.namespace}/${target.name}`}
+                title={
+                  <ObjectLink kind={target.kind} namespace={target.namespace} name={target.name} />
+                }
                 tone="success"
                 detail={target.group}
               />
@@ -82,7 +84,7 @@ export function PolicyGraph({
         <NodeRow>
           <FlowNode
             kind="WAFPolicy"
-            title={`${policyNamespace}/${policyName}`}
+            title={<ObjectLink kind="WAFPolicy" namespace={policyNamespace} name={policyName} />}
             tone={tone || 'warning'}
             detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`]
               .filter(Boolean)
