@@ -68,6 +68,9 @@ export class CrowdSecCollection extends KubeObject {
   static apiName = 'crowdseccollections';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-crowdseccollections-detail';
+  }
 }
 
 export class SecRule extends KubeObject {
