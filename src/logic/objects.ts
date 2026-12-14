@@ -147,6 +147,7 @@ export function groupForKind(kind: string): string | undefined {
     case 'Include':
     case 'CRS':
     case 'Exclusion':
+    case 'CrowdSecCollection':
       return WAF_GROUP;
     default:
       return undefined;
@@ -155,7 +156,13 @@ export function groupForKind(kind: string): string | undefined {
 
 /** Kinds whose Ready condition the resolver requires before a policy can use them. */
 export function kindRequiresReady(kind: string): boolean {
-  return kind === 'SecRule' || kind === 'SecAction' || kind === 'Include' || kind === 'Exclusion';
+  return (
+    kind === 'SecRule' ||
+    kind === 'SecAction' ||
+    kind === 'Include' ||
+    kind === 'Exclusion' ||
+    kind === 'CrowdSecCollection'
+  );
 }
 
 export function objectRefs(value: unknown): ObjectRef[] {

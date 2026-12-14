@@ -12,7 +12,16 @@ import { K8s } from '@kinvolk/headlamp-plugin/lib';
 import { KINDS } from './kinds';
 import { NamespaceInfo } from './logic/access';
 import { IndexedObject, indexObjects, KubeBody } from './logic/objects';
-import { CRS, Exclusion, Include, RuleSet, SecAction, SecRule, WAFPolicy } from './resources';
+import {
+  CrowdSecCollection,
+  CRS,
+  Exclusion,
+  Include,
+  RuleSet,
+  SecAction,
+  SecRule,
+  WAFPolicy,
+} from './resources';
 
 export interface ListedObject {
   jsonData: {
@@ -96,16 +105,18 @@ export function useCatalog(): Catalog {
   const [crs, crsError] = CRS.useList();
   const [includes, includeError] = Include.useList();
   const [exclusions, exclusionError] = Exclusion.useList();
+  const [collections, collectionError] = CrowdSecCollection.useList();
   const [rules, ruleError] = SecRule.useList();
   const [actions, actionError] = SecAction.useList();
   const [namespaces, namespaceError] = K8s.ResourceClasses.Namespace.useList();
-  const lists = [policies, ruleSets, crs, includes, exclusions, rules, actions];
+  const lists = [policies, ruleSets, crs, includes, exclusions, collections, rules, actions];
   const errors = [
     policyError,
     ruleSetError,
     crsError,
     includeError,
     exclusionError,
+    collectionError,
     ruleError,
     actionError,
   ];

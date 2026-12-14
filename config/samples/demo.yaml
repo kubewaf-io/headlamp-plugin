@@ -46,7 +46,7 @@ metadata:
   namespace: shop
 spec:
   placement: AfterCRS
-  virtualPath: "@owasp_crs/*.conf"
+  virtualPath: '@owasp_crs/*.conf'
   allowedNamespaces:
     from: Same
 ---
@@ -62,6 +62,76 @@ spec:
       - 921230
   targets:
     - REQUEST_HEADERS:range
+  allowedNamespaces:
+    from: Same
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: CrowdSecCollection
+metadata:
+  name: vpatch-cve-2017-9841
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: vpatch
+spec:
+  name: crowdsecurity/vpatch-CVE-2017-9841
+  description: PHPUnit RCE
+  author: crowdsecurity
+  tags:
+    - waf
+    - cve
+  appsec-rules:
+    - name: crowdsecurity/vpatch-CVE-2017-9841
+      description: PHPUnit RCE (CVE-2017-9841)
+      severity: critical
+      rules:
+        - and:
+            - zones:
+                - URI
+              transform:
+                - lowercase
+              match:
+                type: endsWith
+                value: /util/php/eval-stdin.php
+      seclang_rules:
+        - SecRule REQUEST_URI "@endsWith /util/php/eval-stdin.php" "id:100200,phase:1,deny,msg:'PHPUnit RCE'"
+      labels:
+        type: exploit
+        service: http
+        confidence: 3
+        spoofable: 0
+        behavior: http:exploit
+        label: PHPUnit - RCE
+        classification:
+          - cve.CVE-2017-9841
+      data:
+        - dest_file: phpunit.txt
+          type: string
+          source_url: https://example.invalid/phpunit.txt
+          ttl: 1h
+  order: 1000
+  placement: AfterCRS
+  allowedNamespaces:
+    from: Same
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: CrowdSecCollection
+metadata:
+  name: private-rules
+  namespace: platform
+spec:
+  name: crowdsecurity/private
+  description: Platform-only collection
+  author: platform
+  tags:
+    - internal
+  appsec-rules:
+    - name: crowdsecurity/private
+      rules:
+        - zones:
+            - URI
+          match:
+            type: contains
+            value: /admin
   allowedNamespaces:
     from: Same
 ---
@@ -133,6 +203,29 @@ spec:
     - group: seclang.kubewaf.io
       kind: SecAction
       name: note-action
+    - group: waf.kubewaf.io
+      kind: CrowdSecCollection
+      name: vpatch-cve-2017-9841
+---
+apiVersion: waf.kubewaf.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: crowdsec-edge
+  namespace: shop
+spec:
+  allowedNamespaces:
+    from: Same
+  ruleRefs:
+    - group: waf.kubewaf.io
+      kind: CrowdSecCollection
+      name: vpatch-cve-2017-9841
+    - group: waf.kubewaf.io
+      kind: CrowdSecCollection
+      name: private-rules
+      namespace: platform
+    - group: waf.kubewaf.io
+      kind: CrowdSecCollection
+      name: not-there
 ---
 apiVersion: waf.kubewaf.io/v1alpha1
 kind: RuleSet

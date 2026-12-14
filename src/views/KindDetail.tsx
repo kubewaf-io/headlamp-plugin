@@ -21,6 +21,12 @@ import { Alert, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/ma
 import { useMemo, useState } from 'react';
 import { AllowedNamespacesPanel } from '../components/AllowedNamespacesPanel';
 import { ConditionStatus, MissingCrd, ObjectLink } from '../components/common';
+import {
+  CollectionUsers,
+  CrowdSecDetail,
+  CrowdSecRefSection,
+  SecLangBlock,
+} from '../components/CrowdSecPanel';
 import { ExclusionWizard } from '../components/ExclusionWizard';
 import { LogPanel } from '../components/LogPanel';
 import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
@@ -31,6 +37,16 @@ import { crdInstalled, useCatalog, useCrdState } from '../hooks';
 import { kindById } from '../kinds';
 import { LogRow } from '../logic/blocklog';
 import { asConditions, findCondition } from '../logic/conditions';
+import {
+  crowdSecRuleCount,
+  hubListSummary,
+  mergeCrowdSecRefs,
+  resolveCrowdSecRefs,
+  ruleSetsReferencing,
+  secLangText,
+  statusCrowdSecProblems,
+  translatedRuleIds,
+} from '../logic/crowdsec';
 import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
 import { parsePosture, scoreMarkKeys, scoringRules } from '../logic/posture';
 import { resolvePolicy } from '../logic/resolve';
@@ -62,6 +78,21 @@ export function KindDetail({
     }
     return resolvePolicy(item.jsonData, catalog.index, catalog.namespaces);
   }, [catalog.index, catalog.namespaces, info.kind, item]);
+  const crowdRefs = useMemo(() => {
+    if (info.kind !== 'RuleSet' || !item) {
+      return [];
+    }
+    return mergeCrowdSecRefs(
+      resolveCrowdSecRefs(namespace, spec.ruleRefs, catalog.index, catalog.namespaces),
+      statusCrowdSecProblems(status)
+    );
+  }, [catalog.index, catalog.namespaces, info.kind, item, namespace, spec.ruleRefs, status]);
+  const collectionUsers = useMemo(() => {
+    if (info.kind !== 'CrowdSecCollection' || !item) {
+      return [];
+    }
+    return ruleSetsReferencing(namespace, name, item.metadata?.labels ?? {}, catalog.index);
+  }, [catalog.index, info.kind, item, name, namespace]);
 
   if (crds.loading || (!item && !error)) {
     return <Loader title={`Loading ${info.kind}`} />;
@@ -78,6 +109,7 @@ export function KindDetail({
   }
 
   const rulesResolved = findCondition(conditions, 'RulesResolved');
+  const ready = findCondition(conditions, 'Ready');
   const access = allowedNamespacesOf(spec);
   const posture = info.kind === 'WAFPolicy' ? parsePosture(status) : undefined;
   const marks =
@@ -144,6 +176,10 @@ export function KindDetail({
       {info.kind === 'RuleSet' && (
         <RefTable title="Rule references" refs={objectRefs(spec.ruleRefs)} />
       )}
+      {info.kind === 'RuleSet' && <CrowdSecRefSection rows={crowdRefs} />}
+      {info.kind === 'CrowdSecCollection' && <CrowdSecDetail spec={spec} />}
+      {info.kind === 'CrowdSecCollection' && <SecLangBlock text={secLangText(status)} />}
+      {info.kind === 'CrowdSecCollection' && <CollectionUsers rows={collectionUsers} />}
       {info.kind === 'WAFPolicy' && (
         <RefTable title="Rule set references" refs={objectRefs(spec.ruleSetRefs)} />
       )}
@@ -156,6 +192,15 @@ export function KindDetail({
             >
               RulesResolved is {rulesResolved.status}
               {rulesResolved.reason ? ` (${rulesResolved.reason})` : ''}. {rulesResolved.message}
+            </Alert>
+          )}
+          {info.kind === 'CrowdSecCollection' && (
+            <Alert severity={ready?.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+              {ready
+                ? `Ready is ${ready.status}${ready.reason ? ` (${ready.reason})` : ''}. ${
+                    ready.message || ''
+                  }`
+                : 'Ready has not been reported.'}
             </Alert>
           )}
           <ConditionsTable resource={item.jsonData} showLastUpdate />
@@ -206,7 +251,13 @@ export function KindDetail({
 }
 
 function hasAccess(kind: string): boolean {
-  return kind === 'RuleSet' || kind === 'CRS' || kind === 'Include' || kind === 'Exclusion';
+  return (
+    kind === 'RuleSet' ||
+    kind === 'CRS' ||
+    kind === 'Include' ||
+    kind === 'Exclusion' ||
+    kind === 'CrowdSecCollection'
+  );
 }
 
 function summaryRows(kind: string, spec: Record<string, unknown>, status: Record<string, unknown>) {
@@ -246,6 +297,18 @@ function summaryRows(kind: string, spec: Record<string, unknown>, status: Record
     add('Targets', arrayText(spec.targets));
     add('Rule id', status.ruleID);
     add('Observed generation', status.observedGeneration);
+  }
+  if (kind === 'CrowdSecCollection') {
+    add('Collection', spec.name);
+    add('Description', spec.description);
+    add('Author', spec.author);
+    add('Tags', arrayText(spec.tags));
+    add('Rules', crowdSecRuleCount(spec));
+    add('Order', spec.order);
+    add('Placement', spec.placement || 'AfterCRS');
+    add('Hub lists', hubListSummary(spec));
+    const ids = translatedRuleIds(status);
+    add('Translated ids', ids.length > 0 ? ids.join(', ') : undefined);
   }
   if (kind === 'SecRule' || kind === 'SecAction') {
     const meta = record(spec.metadata);

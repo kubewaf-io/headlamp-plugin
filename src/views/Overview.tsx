@@ -49,8 +49,9 @@ export function Overview() {
         kubeWAF
       </Typography>
       <Typography variant="body2" color="text.secondary">
-        Policies, rule sets, and the objects they resolve. Counts follow the namespaces selected in
-        Headlamp.
+        Policies, rule sets, collections, and the objects they resolve. Counts follow the namespaces
+        selected in Headlamp. A CrowdSecCollection with Ready not True is listed with the other
+        failing conditions.
       </Typography>
       {missing.length === KINDS.length && !crds.loading && (
         <Alert severity="info">

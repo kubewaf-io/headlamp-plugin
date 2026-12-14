@@ -55,6 +55,14 @@ export const KINDS: KindInfo[] = [
   kind('crs', 'CRS', 'crs', WAF_GROUP, 'CRS', false),
   kind('includes', 'Include', 'includes', WAF_GROUP, 'Includes', true),
   kind('exclusions', 'Exclusion', 'exclusions', WAF_GROUP, 'Exclusions', true),
+  kind(
+    'crowdseccollections',
+    'CrowdSecCollection',
+    'crowdseccollections',
+    WAF_GROUP,
+    'CrowdSecCollections',
+    true
+  ),
   kind('secrules', 'SecRule', 'secrules', SECLANG_GROUP, 'SecRules', true),
   kind('secactions', 'SecAction', 'secactions', SECLANG_GROUP, 'SecActions', true),
 ];

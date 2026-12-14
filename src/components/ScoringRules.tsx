@@ -11,6 +11,7 @@
 import { SectionBox, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import {
   Box,
+  Chip,
   FormControlLabel,
   Switch,
   Table,
@@ -22,7 +23,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   PostureScore,
   ResolvedRef,
@@ -48,24 +49,34 @@ export function ScoringRules({
     () => (score ? scoringRules(score.findings, resolved, policy) : []),
     [score, resolved, policy]
   );
-  const visible = rules
+  const matched = rules
     .filter(rule => (lostOnly ? rule.lost > 0 : true))
     .filter(rule => {
-      const text = `${rule.name} ${rule.reason} ${rule.hint}`.toLowerCase();
+      const text = `${rule.name} ${rule.reason} ${rule.hint} ${
+        rule.crowdSec?.name ?? ''
+      }`.toLowerCase();
       return text.includes(query.trim().toLowerCase());
-    })
+    });
+  const plain = matched
+    .filter(rule => !rule.crowdSec)
     .sort(
       (left, right) =>
         (desc ? right.lost - left.lost : left.lost - right.lost) ||
         left.name.localeCompare(right.name)
     );
+  const groups = crowdSecGroups(
+    matched.filter(rule => rule.crowdSec),
+    desc
+  ).sort((left, right) => left.key.localeCompare(right.key));
 
   return (
     <SectionBox title="Scoring rules">
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Each posture rule shows the points the operator recorded against the maximum in its weight
         table. A missing line means those points were not awarded. Other findings are deductions or
-        notes. Points lost is the gap to the maximum, or the size of a deduction.
+        notes. Points lost is the gap to the maximum, or the size of a deduction. A
+        CrowdSecCollection is neutral: its rule-count finding is 0 points, and a weakening in its
+        translated SecLang is grouped under that collection.
       </Typography>
       {!score && (
         <Typography variant="body2">No scoring rules yet. status.score is not set.</Typography>
@@ -108,34 +119,31 @@ export function ScoringRules({
               </TableRow>
             </TableHead>
             <TableBody>
-              {visible.map(rule => (
-                <TableRow key={rule.id}>
-                  <TableCell>
-                    {rule.name}
-                    {rule.ruleId ? ` ${rule.ruleId}` : ''}
-                  </TableCell>
-                  <TableCell>
-                    {rule.resource ? (
-                      <ObjectLink
-                        kind={rule.resource.kind}
-                        namespace={rule.resource.namespace}
-                        name={rule.resource.name}
-                      />
-                    ) : (
-                      '—'
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <EarnedBar earned={rule.earned} possible={rule.possible} />
-                  </TableCell>
-                  <TableCell>{rule.possible}</TableCell>
-                  <TableCell>{rule.lost}</TableCell>
-                  <TableCell>
-                    <StatusLabel status={ruleState(rule).tone}>{ruleState(rule).label}</StatusLabel>
-                  </TableCell>
-                  <TableCell>{rule.reason || '—'}</TableCell>
-                  <TableCell>{rule.hint}</TableCell>
-                </TableRow>
+              {plain.map(rule => (
+                <RuleRow key={rule.id} rule={rule} />
+              ))}
+              {groups.map(group => (
+                <Fragment key={group.key}>
+                  <TableRow>
+                    <TableCell colSpan={8} sx={{ bgcolor: 'action.hover' }}>
+                      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Chip size="small" variant="outlined" label="CrowdSecCollection" />
+                        <ObjectLink
+                          kind="CrowdSecCollection"
+                          namespace={group.namespace}
+                          name={group.name}
+                        />
+                        <Typography variant="caption" color="text.secondary">
+                          Neutral. Info findings are 0 points. Weakenings are from translated
+                          SecLang.
+                        </Typography>
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                  {group.rules.map(rule => (
+                    <RuleRow key={rule.id} rule={rule} />
+                  ))}
+                </Fragment>
               ))}
             </TableBody>
           </Table>
@@ -145,7 +153,76 @@ export function ScoringRules({
   );
 }
 
+function RuleRow({ rule }: { rule: ScoringRule }) {
+  return (
+    <TableRow>
+      <TableCell>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>
+            {rule.name}
+            {rule.ruleId ? ` ${rule.ruleId}` : ''}
+          </span>
+          {rule.crowdSec && <Chip size="small" variant="outlined" label="CrowdSec" />}
+        </Box>
+      </TableCell>
+      <TableCell>
+        {rule.resource ? (
+          <ObjectLink
+            kind={rule.resource.kind}
+            namespace={rule.resource.namespace}
+            name={rule.resource.name}
+          />
+        ) : (
+          '—'
+        )}
+      </TableCell>
+      <TableCell>
+        <EarnedBar earned={rule.earned} possible={rule.possible} />
+      </TableCell>
+      <TableCell>{rule.possible}</TableCell>
+      <TableCell>{rule.lost}</TableCell>
+      <TableCell>
+        <StatusLabel status={ruleState(rule).tone}>{ruleState(rule).label}</StatusLabel>
+      </TableCell>
+      <TableCell>{rule.reason || '—'}</TableCell>
+      <TableCell>{rule.hint}</TableCell>
+    </TableRow>
+  );
+}
+
+function crowdSecGroups(rules: ScoringRule[], desc: boolean) {
+  const groups = new Map<
+    string,
+    { key: string; namespace: string; name: string; rules: ScoringRule[] }
+  >();
+  for (const rule of rules) {
+    if (!rule.crowdSec) {
+      continue;
+    }
+    const key = `${rule.crowdSec.namespace}/${rule.crowdSec.name}`;
+    const group = groups.get(key) ?? {
+      key,
+      namespace: rule.crowdSec.namespace,
+      name: rule.crowdSec.name,
+      rules: [],
+    };
+    group.rules.push(rule);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    group.rules.sort(
+      (left, right) =>
+        (desc ? right.lost - left.lost : left.lost - right.lost) ||
+        left.name.localeCompare(right.name)
+    );
+  }
+  return [...groups.values()];
+}
+
 function ruleState(rule: ScoringRule): { tone: 'success' | 'error' | ''; label: string } {
+  if (rule.info) {
+    return { tone: '', label: 'Info' };
+  }
   if (rule.noted) {
     return { tone: '', label: 'Noted' };
   }

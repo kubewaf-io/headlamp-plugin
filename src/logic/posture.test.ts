@@ -8,7 +8,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { gradeFor, parsePosture, scoreMarkKeys, scoringRules } from './posture';
+import { gradeFor, parseFindings, parsePosture, scoreMarkKeys, scoringRules } from './posture';
 
 const findings = [
   { points: 30, reason: 'paranoia 2' },
@@ -65,5 +65,84 @@ describe('posture score', () => {
         'Exclusion/shop/var-921230',
       ])
     );
+  });
+
+  it('groups a collection reference and keeps a 0-point info finding', () => {
+    const parsed = parsePosture({
+      score: { value: 52, grade: 'D' },
+      findings: [
+        ...findings,
+        {
+          points: 0,
+          reason: 'CrowdSecCollection shop/vpatch has 2 rules',
+          ruleCount: 2,
+        },
+        {
+          points: -3,
+          reason: 'removes 920350',
+          ruleId: 920350,
+          crowdSecCollection: 'shop/vpatch',
+        },
+        { points: 0, reason: 'plain note' },
+        { points: -1, reason: 'crowdsec shop/other removes 1', info: true },
+      ],
+    });
+    const rules = scoringRules(parsed?.findings ?? [], [], {
+      kind: 'WAFPolicy',
+      namespace: 'shop',
+      name: 'storefront',
+    });
+    const info = rules.find(rule => rule.reason.startsWith('CrowdSecCollection'));
+    const weakening = rules.find(rule => rule.ruleId === 920350);
+    const plain = rules.find(rule => rule.reason === 'plain note');
+    const ignoredInfo = rules.find(rule => rule.reason.startsWith('crowdsec'));
+    expect(info).toMatchObject({
+      earned: 0,
+      lost: 0,
+      noted: true,
+      info: true,
+      ruleCount: 2,
+      crowdSec: { namespace: 'shop', name: 'vpatch' },
+      resource: { kind: 'CrowdSecCollection', namespace: 'shop', name: 'vpatch' },
+    });
+    expect(info?.hint).toContain('neutral');
+    expect(weakening).toMatchObject({
+      lost: 3,
+      info: false,
+      resource: { kind: 'CrowdSecCollection', namespace: 'shop', name: 'vpatch' },
+    });
+    expect(plain).toMatchObject({ noted: true, info: false, crowdSec: undefined });
+    expect(ignoredInfo?.info).toBe(false);
+    expect(scoreMarkKeys(rules)).toEqual(
+      expect.arrayContaining(['CrowdSecCollection/shop/vpatch', 'CrowdSecCollection/shop/other'])
+    );
+  });
+
+  it('reads a collection object field and ignores a shape that is not a ref', () => {
+    const rules = scoringRules(
+      parseFindings([
+        {
+          points: 0,
+          reason: 'collection note',
+          source: { kind: 'CrowdSecCollection', namespace: 'shop', name: 'vpatch' },
+          info: true,
+        },
+        {
+          points: 0,
+          reason: 'untagged',
+          info: true,
+          crowdSecCollection: { foo: 'bar' },
+          csc: 'not-a-pair',
+        },
+      ]),
+      [],
+      { kind: 'WAFPolicy', namespace: 'shop', name: 'storefront' }
+    );
+    const tagged = rules.find(rule => rule.reason === 'collection note');
+    const untagged = rules.find(rule => rule.reason === 'untagged');
+    expect(tagged?.crowdSec).toEqual({ namespace: 'shop', name: 'vpatch' });
+    expect(tagged?.info).toBe(true);
+    expect(untagged?.crowdSec).toBeUndefined();
+    expect(untagged?.info).toBe(true);
   });
 });

@@ -118,7 +118,7 @@ export function PolicyGraph({
               kind="Objects"
               title="None"
               tone=""
-              detail="No CRS, includes, exclusions, or rules"
+              detail="No CRS, includes, exclusions, collections, or rules"
             />
           ) : (
             resolution.objects.map(node => (
