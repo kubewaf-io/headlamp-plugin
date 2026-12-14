@@ -9,13 +9,26 @@
  */
 
 import { SectionBox, StatusLabel } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import {
+  Box,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TablePagination,
+  TableRow,
+  Typography,
+} from '@mui/material';
+import { useEffect, useState } from 'react';
 import {
   AllowedNamespaces,
   allowedNamespacesSummary,
+  DEFAULT_NAMESPACE_PAGE_SIZE,
+  NAMESPACE_PAGE_SIZES,
   namespaceFrom,
   NamespaceInfo,
-  namespaceMayUse,
+  namespacePage,
+  referenceableNamespaces,
 } from '../logic/access';
 import { formatSelector } from '../logic/selector';
 import { NamespaceLink } from './common';
@@ -31,7 +44,19 @@ export function AllowedNamespacesPanel({
 }) {
   const from = namespaceFrom(policy);
   const selector = formatSelector(policy.selector);
-  const sorted = [...namespaces].sort((left, right) => left.name.localeCompare(right.name));
+  const allowed = referenceableNamespaces(policy, ownerNamespace, namespaces);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState<number>(DEFAULT_NAMESPACE_PAGE_SIZE);
+  const viewKey = `${ownerNamespace}\0${from}\0${selector}`;
+
+  useEffect(() => {
+    setPage(0);
+  }, [viewKey]);
+
+  const lastPage = Math.max(0, Math.ceil(allowed.length / rowsPerPage) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const visible = namespacePage(allowed, currentPage, rowsPerPage);
+
   return (
     <SectionBox title="Who may use this object">
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
@@ -47,27 +72,36 @@ export function AllowedNamespacesPanel({
         <TableHead>
           <TableRow>
             <TableCell>Namespace</TableCell>
-            <TableCell>May reference</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {sorted.map(namespace => {
-            const allowed = namespaceMayUse(policy, ownerNamespace, namespace);
-            return (
+          {visible.length === 0 ? (
+            <TableRow>
+              <TableCell>No namespace may reference this object.</TableCell>
+            </TableRow>
+          ) : (
+            visible.map(namespace => (
               <TableRow key={namespace.name}>
                 <TableCell>
                   <NamespaceLink namespace={namespace.name} />
                 </TableCell>
-                <TableCell>
-                  <StatusLabel status={allowed ? 'success' : ''}>
-                    {allowed ? 'Yes' : 'No'}
-                  </StatusLabel>
-                </TableCell>
               </TableRow>
-            );
-          })}
+            ))
+          )}
         </TableBody>
       </Table>
+      <TablePagination
+        component="div"
+        count={allowed.length}
+        page={currentPage}
+        onPageChange={(_event, nextPage) => setPage(nextPage)}
+        rowsPerPage={rowsPerPage}
+        onRowsPerPageChange={event => {
+          setRowsPerPage(Number(event.target.value));
+          setPage(0);
+        }}
+        rowsPerPageOptions={[...NAMESPACE_PAGE_SIZES]}
+      />
     </SectionBox>
   );
 }
