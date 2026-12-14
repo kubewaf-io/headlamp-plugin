@@ -8,7 +8,14 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { namespaceMayUse, namespacesThatMayUse } from './access';
+import {
+  DEFAULT_NAMESPACE_PAGE_SIZE,
+  NAMESPACE_PAGE_SIZES,
+  namespaceMayUse,
+  namespacePage,
+  namespacesThatMayUse,
+  referenceableNamespaces,
+} from './access';
 import {
   decodeMatches,
   joinParts,
@@ -79,6 +86,51 @@ describe('allowedNamespaces', () => {
       namespaces
     );
     expect(allowed.map(namespace => namespace.name)).toEqual(['shop']);
+  });
+
+  it('lists only the owner when from is Same', () => {
+    expect(
+      referenceableNamespaces({ from: 'Same' }, 'shop', namespaces).map(namespace => namespace.name)
+    ).toEqual(['shop']);
+  });
+
+  it('lists selector matches and the owner when the owner labels do not match', () => {
+    expect(
+      referenceableNamespaces(
+        { from: 'Selector', selector: { matchLabels: { team: 'billing' } } },
+        'shop',
+        namespaces
+      ).map(namespace => namespace.name)
+    ).toEqual(['other', 'shop']);
+  });
+
+  it('lists every namespace when from is All', () => {
+    expect(
+      referenceableNamespaces({ from: 'All' }, 'shop', [
+        { name: 'zeta' },
+        { name: 'shop' },
+        { name: 'alpha' },
+      ]).map(namespace => namespace.name)
+    ).toEqual(['alpha', 'shop', 'zeta']);
+  });
+
+  it('includes the owner when the namespace list omitted it', () => {
+    expect(
+      namespacesThatMayUse({ from: 'Same' }, 'shop', [{ name: 'other' }]).map(
+        namespace => namespace.name
+      )
+    ).toEqual(['shop']);
+  });
+
+  it('pages referenceable namespaces at 10, 25, and 50 rows', () => {
+    const names = Array.from({ length: 30 }, (_, index) => `ns-${String(index).padStart(2, '0')}`);
+    expect(DEFAULT_NAMESPACE_PAGE_SIZE).toBe(10);
+    expect([...NAMESPACE_PAGE_SIZES]).toEqual([10, 25, 50]);
+    expect(namespacePage(names, 0, DEFAULT_NAMESPACE_PAGE_SIZE)).toEqual(names.slice(0, 10));
+    expect(namespacePage(names, 2, 10)).toEqual(names.slice(20, 30));
+    expect(namespacePage(names, 0, 25)).toEqual(names.slice(0, 25));
+    expect(namespacePage(names, 0, 50)).toEqual(names);
+    expect(namespacePage(names, -1, 10)).toEqual(names.slice(0, 10));
   });
 });
 

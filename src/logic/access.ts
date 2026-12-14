@@ -57,7 +57,36 @@ export function namespacesThatMayUse(
   ownerNamespace: string,
   namespaces: NamespaceInfo[]
 ): NamespaceInfo[] {
-  return namespaces.filter(namespace => namespaceMayUse(policy, ownerNamespace, namespace));
+  const allowed = namespaces.filter(namespace =>
+    namespaceMayUse(policy, ownerNamespace, namespace)
+  );
+  // The object's own namespace is always allowed, even when the namespace list omitted it.
+  if (ownerNamespace !== '' && !allowed.some(namespace => namespace.name === ownerNamespace)) {
+    allowed.push({ name: ownerNamespace });
+  }
+  return allowed;
+}
+
+/** Rows for the "who may use this object" table, sorted by namespace name. */
+export function referenceableNamespaces(
+  policy: AllowedNamespaces | undefined,
+  ownerNamespace: string,
+  namespaces: NamespaceInfo[]
+): NamespaceInfo[] {
+  return [...namespacesThatMayUse(policy, ownerNamespace, namespaces)].sort((left, right) =>
+    left.name.localeCompare(right.name)
+  );
+}
+
+/** Page sizes for the namespaces that may reference an object. */
+export const NAMESPACE_PAGE_SIZES = [10, 25, 50] as const;
+
+export const DEFAULT_NAMESPACE_PAGE_SIZE = NAMESPACE_PAGE_SIZES[0];
+
+export function namespacePage<T>(items: readonly T[], page: number, rowsPerPage: number): T[] {
+  const size = rowsPerPage > 0 ? rowsPerPage : DEFAULT_NAMESPACE_PAGE_SIZE;
+  const index = Number.isFinite(page) && page > 0 ? Math.floor(page) : 0;
+  return items.slice(index * size, index * size + size);
 }
 
 export function allowedNamespacesSummary(
