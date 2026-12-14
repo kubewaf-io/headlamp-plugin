@@ -59,8 +59,12 @@ export interface LogRow {
   uri: string;
   variable: string;
   value?: string;
+  severity: string;
+  host: string;
+  clientIp: string;
   policy: string;
   action: string;
+  event: string;
   summary: BlockSummary;
 }
 
@@ -85,7 +89,7 @@ interface RawPart {
   rules?: RuleHit[];
 }
 
-const TIMESTAMP = /^(\d{4}-\d{2}-\d{2}T\S+)/;
+const TIMESTAMP = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/;
 
 export function queryUnescape(value: string): string {
   return decodeURIComponent(value.replace(/\+/g, ' '));
@@ -312,8 +316,12 @@ export function logRows(blocks: ParsedBlock[]): LogRow[] {
         uri: summary.path,
         variable,
         value: rule?.value,
+        severity: rule?.severity ?? '',
+        host: summary.host,
+        clientIp: summary.clientIp,
         policy: summary.policy,
         action: summary.action,
+        event: summary.event,
         summary,
       });
     });
@@ -332,6 +340,23 @@ function ruleMessage(rule: RuleHit | undefined, summary: BlockSummary): string {
     return summary.event;
   }
   return '';
+}
+
+export function matchesScope(
+  summary: BlockSummary,
+  scope: { policyRef: string; routes: string[]; gateways: string[] }
+): boolean {
+  const policyName = scope.policyRef.slice(scope.policyRef.indexOf('/') + 1);
+  if (summary.policy) {
+    return summary.policy === scope.policyRef || summary.policy === policyName;
+  }
+  if (!summary.route) {
+    return true;
+  }
+  return (
+    scope.routes.some(route => summary.route.includes(route)) ||
+    scope.gateways.some(gateway => summary.route.includes(gateway))
+  );
 }
 
 export function policyParts(policy: string): { namespace: string; name: string } {
