@@ -26,6 +26,7 @@ const ICONS: Record<string, string> = {
   CRS: 'mdi:shield-search',
   Include: 'mdi:file-document-outline',
   Exclusion: 'mdi:shield-off-outline',
+  CrowdSecCollection: 'mdi:shield-bug-outline',
   SecRule: 'mdi:code-braces',
   SecAction: 'mdi:lightning-bolt-outline',
 };

@@ -10,6 +10,7 @@
 
 import { AllowedNamespaces, NamespaceInfo, namespaceMayUse } from './access';
 import { findCondition } from './conditions';
+import { crowdSecDetail } from './crowdsec';
 import {
   conditionsFromStatus,
   groupForKind,
@@ -319,6 +320,9 @@ function detailFor(object: IndexedObject): string {
     const ids = Array.isArray(record.ids) ? record.ids.join(', ') : '';
     const tags = Array.isArray(record.tags) ? record.tags.join(', ') : '';
     return ids ? `rules ${ids}` : tags ? `tags ${tags}` : '';
+  }
+  if (object.kind === 'CrowdSecCollection') {
+    return crowdSecDetail(object.spec);
   }
   if (object.kind === 'SecRule' || object.kind === 'SecAction') {
     const metadata =

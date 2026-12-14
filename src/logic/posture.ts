@@ -17,10 +17,27 @@
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
 
+/**
+ * A CrowdSecCollection does not change the score. The operator branch
+ * cursor/crowdsec-collection-6c9c still publishes Finding as points, reason,
+ * and ruleId only. Until it tags findings, a collection reference is read from
+ * crowdSecCollection or csc ("namespace/name" or {namespace, name}), from
+ * source or resource when kind is CrowdSecCollection, or from a reason prefix
+ * "CrowdSecCollection ns/name" (also "crowdsec" or "csc"). info or ruleCount
+ * on a 0-point finding is the neutral rule-count note.
+ */
+export interface CrowdSecRef {
+  namespace: string;
+  name: string;
+}
+
 export interface Finding {
   points: number;
   reason: string;
   ruleId?: number;
+  crowdSec?: CrowdSecRef;
+  info?: boolean;
+  ruleCount?: number;
 }
 
 export interface PostureScore {
@@ -49,6 +66,9 @@ export interface ScoringRule {
   hint: string;
   ruleId?: number;
   resource?: ScoreResource;
+  crowdSec?: CrowdSecRef;
+  info?: boolean;
+  ruleCount?: number;
 }
 
 export interface ResolvedRef {
@@ -116,14 +136,19 @@ export function parseFindings(value: unknown): Finding[] {
     if (!item || typeof item !== 'object') {
       continue;
     }
-    const record = item as { points?: unknown; reason?: unknown; ruleId?: unknown };
+    const record = item as Record<string, unknown>;
     if (typeof record.points !== 'number' || typeof record.reason !== 'string') {
       continue;
     }
+    const crowdSec = crowdSecOf(record, record.reason);
+    const ruleCount = typeof record.ruleCount === 'number' ? record.ruleCount : undefined;
     findings.push({
       points: record.points,
       reason: record.reason,
       ruleId: typeof record.ruleId === 'number' ? record.ruleId : undefined,
+      crowdSec,
+      info: isInfoFinding(record, record.points, record.reason, crowdSec, ruleCount),
+      ruleCount,
     });
   }
   return findings;
@@ -160,7 +185,13 @@ export function scoringRules(
     if (used.has(finding)) {
       continue;
     }
-    const resource = resourceFromReason(finding.reason, resolved);
+    const resource = finding.crowdSec
+      ? {
+          kind: 'CrowdSecCollection',
+          namespace: finding.crowdSec.namespace,
+          name: finding.crowdSec.name,
+        }
+      : resourceFromReason(finding.reason, resolved);
     rules.push({
       id: `finding-${rules.length}`,
       name: findingName(finding),
@@ -173,6 +204,9 @@ export function scoringRules(
       hint: findingHint(finding),
       ruleId: finding.ruleId,
       resource,
+      crowdSec: finding.crowdSec,
+      info: finding.info,
+      ruleCount: finding.ruleCount,
     });
   }
   return rules;
@@ -276,6 +310,20 @@ function postureHint(
 }
 
 function findingHint(finding: Finding): string {
+  if (finding.info && finding.crowdSec) {
+    const count = finding.ruleCount;
+    const countText =
+      count === undefined
+        ? ''
+        : ` It records ${count} translated ${count === 1 ? 'rule' : 'rules'}.`;
+    return `This collection is neutral and does not change the score.${countText}`;
+  }
+  if (finding.info) {
+    return 'This finding is informational and does not change the score.';
+  }
+  if (finding.crowdSec && finding.points < 0) {
+    return 'This weakening is in the translated SecLang for this collection. Narrow or remove that directive. The collection itself does not change the score.';
+  }
   const reason = finding.reason;
   if (reason.startsWith('CRSOverridden ')) {
     return 'Another CRS replaced this one. The line is worth 0 unless the winner lowered paranoia.';
@@ -323,6 +371,12 @@ function findingHint(finding: Finding): string {
 }
 
 function findingName(finding: Finding): string {
+  if (finding.crowdSec && finding.info) {
+    return 'CrowdSec rules';
+  }
+  if (finding.crowdSec) {
+    return 'CrowdSec SecLang';
+  }
   if (finding.ruleId) {
     return `Rule ${finding.ruleId}`;
   }
@@ -375,6 +429,88 @@ function onlyOf(resolved: ResolvedRef[], kind: string): ScoreResource | undefine
 
 function refOf(item: ResolvedRef): ScoreResource {
   return { kind: item.kind, namespace: item.namespace, name: item.name };
+}
+
+const CSC_REASON = /\b(?:CrowdSecCollection|crowdsec|csc)\s+([^/\s]+)\/([^/\s]+)/;
+
+function crowdSecOf(record: Record<string, unknown>, reason: string): CrowdSecRef | undefined {
+  return (
+    namedCollection(record.crowdSecCollection) ||
+    namedCollection(record.csc) ||
+    kindedRef(record.source) ||
+    kindedRef(record.resource) ||
+    reasonRef(reason)
+  );
+}
+
+function namedCollection(value: unknown): CrowdSecRef | undefined {
+  if (typeof value === 'string') {
+    return pairRef(value);
+  }
+  return namedRef(value);
+}
+
+function kindedRef(value: unknown): CrowdSecRef | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const kind = record.kind;
+  if (kind !== 'CrowdSecCollection' && kind !== 'csc') {
+    return undefined;
+  }
+  return namedRef(record);
+}
+
+function namedRef(value: unknown): CrowdSecRef | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const namespace = record.namespace;
+  const name = record.name;
+  if (typeof namespace !== 'string' || typeof name !== 'string' || !namespace || !name) {
+    return undefined;
+  }
+  return { namespace, name };
+}
+
+function pairRef(value: string): CrowdSecRef | undefined {
+  const match = /^([^/\s]+)\/([^/\s]+)$/.exec(value);
+  if (!match) {
+    return undefined;
+  }
+  return { namespace: match[1], name: match[2] };
+}
+
+function reasonRef(reason: string): CrowdSecRef | undefined {
+  const match = CSC_REASON.exec(reason);
+  if (!match) {
+    return undefined;
+  }
+  return { namespace: match[1], name: match[2] };
+}
+
+function isInfoFinding(
+  record: Record<string, unknown>,
+  points: number,
+  reason: string,
+  crowdSec: CrowdSecRef | undefined,
+  ruleCount: number | undefined
+): boolean {
+  if (points !== 0) {
+    return false;
+  }
+  if (record.info === true) {
+    return true;
+  }
+  if (!crowdSec) {
+    return false;
+  }
+  if (ruleCount !== undefined) {
+    return true;
+  }
+  return /\d+\s+rules?\b/i.test(reason) || /rule count/i.test(reason);
 }
 
 export function resourceFromReason(

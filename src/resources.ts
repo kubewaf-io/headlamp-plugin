@@ -48,6 +48,13 @@ export class Exclusion extends KubeObject {
   static isNamespaced = true;
 }
 
+export class CrowdSecCollection extends KubeObject {
+  static kind = 'CrowdSecCollection';
+  static apiName = 'crowdseccollections';
+  static apiVersion = apiVersionFor(WAF_GROUP);
+  static isNamespaced = true;
+}
+
 export class SecRule extends KubeObject {
   static kind = 'SecRule';
   static apiName = 'secrules';
@@ -68,6 +75,7 @@ export const RESOURCE_CLASSES = {
   crs: CRS,
   includes: Include,
   exclusions: Exclusion,
+  crowdseccollections: CrowdSecCollection,
   secrules: SecRule,
   secactions: SecAction,
 } as const;

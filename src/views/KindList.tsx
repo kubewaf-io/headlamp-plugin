@@ -16,7 +16,8 @@ import { crdInstalled, useCrdState } from '../hooks';
 import { kindById } from '../kinds';
 import { namespaceFrom } from '../logic/access';
 import { asConditions, findCondition } from '../logic/conditions';
-import { allowedNamespacesOf, asString, specOf } from '../logic/objects';
+import { crowdSecRuleCount } from '../logic/crowdsec';
+import { allowedNamespacesOf, asString, asStringArray, specOf } from '../logic/objects';
 import { parsePosture } from '../logic/posture';
 import { resourceClassFor } from '../resources';
 
@@ -103,6 +104,13 @@ function extraColumns(id: string) {
       ];
     case 'exclusions':
       return [textColumn('Rules', item => ruleSummary(specOf(item.jsonData).rules)), readyColumn()];
+    case 'crowdseccollections':
+      return [
+        readyColumn(),
+        textColumn('Rules', item => String(crowdSecRuleCount(specOf(item.jsonData)))),
+        textColumn('Author', item => asString(specOf(item.jsonData).author)),
+        textColumn('Tags', item => asStringArray(specOf(item.jsonData).tags).join(', ')),
+      ];
     case 'secrules':
     case 'secactions':
       return [
