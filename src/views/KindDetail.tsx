@@ -224,15 +224,11 @@ export function KindDetail({
       )}
       {info.kind === 'WAFPolicy' && (
         <LogPanel
-          policyRef={`${namespace}/${name}`}
-          hints={{
-            gateways: targetNodes(namespace, spec.targetRefs)
-              .filter(target => target.kind === 'Gateway')
-              .map(target => target.name),
-            gatewayNamespace: namespace,
-            proxyNamespace: asString(status.envoyProxyNamespace),
-            proxyName: asString(status.envoyProxyName),
-          }}
+          policyNamespace={namespace}
+          policyName={name}
+          targetRefs={spec.targetRefs}
+          proxyNamespace={asString(status.envoyProxyNamespace)}
+          proxyName={asString(status.envoyProxyName)}
           onCreateExclusion={setLogRow}
         />
       )}

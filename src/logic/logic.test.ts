@@ -274,6 +274,40 @@ describe('block log', () => {
     expect(parsed[0].timestamp).toBe('2026-12-10T12:00:00.000000000Z');
     expect(parsed[0].summary.rules[0].id).toBe('921230');
     const rows = logRows(parsed);
+    const envoy = `[2026-12-10T12:00:01.000Z][1][info][wasm] wasm log ${JSON.stringify({
+      schema: 'v2',
+      event: 'kubewaf.detect',
+      action: 'detect',
+      policy: 'shop/storefront',
+      method: 'GET',
+      path: '/health',
+      host: 'shop.example',
+      client_ip: '203.0.113.8',
+      request_id: 'req-envoy-1',
+      matches,
+    })}`;
+    const fromEnvoy = parseLogText(`2026-12-10T12:00:01.000000000Z ${envoy}`);
+    expect(fromEnvoy[0].summary.event).toBe('kubewaf.detect');
+    expect(fromEnvoy[0].summary.rules[0].id).toBe('921230');
+    const partA = `[2026-12-10T12:00:02.000Z][1][info][wasm] ${JSON.stringify({
+      schema: 'v2',
+      part: 1,
+      event: 'kubewaf.block',
+      action: 'deny',
+      policy: 'shop/',
+      path: '/hea',
+      request_id: 'req-part',
+    })}`;
+    const partB = `[2026-12-10T12:00:02.100Z][1][info][wasm] ${JSON.stringify({
+      schema: 'v2',
+      part: 2,
+      policy: 'storefront',
+      path: 'lth',
+    })}`;
+    const prefixed = parseLogText(`${partA}\n${partB}`);
+    expect(prefixed).toHaveLength(1);
+    expect(prefixed[0].summary.policy).toBe('shop/storefront');
+    expect(prefixed[0].summary.path).toBe('/health');
     expect(rows[0]).toMatchObject({
       ruleId: '921230',
       message: 'warning',
