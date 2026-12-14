@@ -84,9 +84,7 @@ export function PolicyGraph({
         <NodeRow>
           <FlowNode
             kind="WAFPolicy"
-            title={
-              <ObjectLink kind="WAFPolicy" namespace={policyNamespace} name={policyName} />
-            }
+            title={<ObjectLink kind="WAFPolicy" namespace={policyNamespace} name={policyName} />}
             tone={tone || 'warning'}
             detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`]
               .filter(Boolean)
