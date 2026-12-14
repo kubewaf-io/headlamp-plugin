@@ -18,6 +18,9 @@ export class WAFPolicy extends KubeObject {
   static apiName = 'wafpolicies';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-wafpolicies-detail';
+  }
 }
 
 export class RuleSet extends KubeObject {
@@ -25,6 +28,9 @@ export class RuleSet extends KubeObject {
   static apiName = 'rulesets';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-rulesets-detail';
+  }
 }
 
 export class CRS extends KubeObject {
@@ -32,6 +38,9 @@ export class CRS extends KubeObject {
   static apiName = 'crs';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-crs-detail';
+  }
 }
 
 export class Include extends KubeObject {
@@ -39,6 +48,9 @@ export class Include extends KubeObject {
   static apiName = 'includes';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-includes-detail';
+  }
 }
 
 export class Exclusion extends KubeObject {
@@ -46,6 +58,9 @@ export class Exclusion extends KubeObject {
   static apiName = 'exclusions';
   static apiVersion = apiVersionFor(WAF_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-exclusions-detail';
+  }
 }
 
 export class CrowdSecCollection extends KubeObject {
@@ -60,6 +75,9 @@ export class SecRule extends KubeObject {
   static apiName = 'secrules';
   static apiVersion = apiVersionFor(SECLANG_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-secrules-detail';
+  }
 }
 
 export class SecAction extends KubeObject {
@@ -67,6 +85,9 @@ export class SecAction extends KubeObject {
   static apiName = 'secactions';
   static apiVersion = apiVersionFor(SECLANG_GROUP);
   static isNamespaced = true;
+  static get detailsRoute() {
+    return 'kubewaf-secactions-detail';
+  }
 }
 
 export const RESOURCE_CLASSES = {

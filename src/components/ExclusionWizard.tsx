@@ -9,7 +9,6 @@
  */
 
 import { ApiProxy } from '@kinvolk/headlamp-plugin/lib';
-import { Link } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
 import {
   Alert,
   Box,
@@ -42,6 +41,7 @@ import {
   scopeExplanation,
   suggestExclusionName,
 } from '../logic/exclusion';
+import { ObjectLink } from './common';
 
 const STEPS = ['Review the match', 'Choose a scope', 'Name and reason', 'Preview YAML'];
 
@@ -289,14 +289,7 @@ export function ExclusionWizard({
         )}
         {created && draft && (
           <Alert severity="success" sx={{ mt: 2 }}>
-            Created{' '}
-            <Link
-              routeName="kubewaf-exclusions-detail"
-              params={{ namespace: draft.namespace, name: created }}
-            >
-              {draft.namespace}/{created}
-            </Link>
-            .
+            Created <ObjectLink kind="Exclusion" namespace={draft.namespace} name={created} />.
           </Alert>
         )}
       </DialogContent>

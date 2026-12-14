@@ -18,6 +18,7 @@ import {
   namespaceMayUse,
 } from '../logic/access';
 import { formatSelector } from '../logic/selector';
+import { NamespaceLink } from './common';
 
 export function AllowedNamespacesPanel({
   policy,
@@ -54,7 +55,9 @@ export function AllowedNamespacesPanel({
             const allowed = namespaceMayUse(policy, ownerNamespace, namespace);
             return (
               <TableRow key={namespace.name}>
-                <TableCell>{namespace.name}</TableCell>
+                <TableCell>
+                  <NamespaceLink namespace={namespace.name} />
+                </TableCell>
                 <TableCell>
                   <StatusLabel status={allowed ? 'success' : ''}>
                     {allowed ? 'Yes' : 'No'}
