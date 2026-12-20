@@ -15,6 +15,12 @@
  * Grades: A 90-100, B 75-89, C 60-74, D 40-59, F below 40.
  */
 
+import {
+  isRequestBodyExceptionReason,
+  requestBodyExceptionCapped,
+  requestBodyExceptionIndex,
+} from './requestbody';
+
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
 
 /**
@@ -185,13 +191,7 @@ export function scoringRules(
     if (used.has(finding)) {
       continue;
     }
-    const resource = finding.crowdSec
-      ? {
-          kind: 'CrowdSecCollection',
-          namespace: finding.crowdSec.namespace,
-          name: finding.crowdSec.name,
-        }
-      : resourceFromReason(finding.reason, resolved);
+    const resource = findingResource(finding, resolved, policy);
     rules.push({
       id: `finding-${rules.length}`,
       name: findingName(finding),
@@ -451,6 +451,12 @@ function findingHint(finding: Finding): string {
   if (reason.startsWith('exclusion ') || reason.includes('removes ')) {
     return 'Narrow the exclusion with a target, an exact path, or a method list, or remove it. The reason is the operator formula.';
   }
+  if (isRequestBodyExceptionReason(reason)) {
+    const cap = requestBodyExceptionCapped(reason)
+      ? ' The list together cannot deduct more than 8, so this entry is capped.'
+      : ' The list together cannot deduct more than 8.';
+    return `Narrow the path or method list, or remove the exception. Each exception deducts 8 times the path and method factors.${cap}`;
+  }
   if (
     reason.startsWith('inbound anomaly threshold') ||
     reason.startsWith('outbound anomaly threshold')
@@ -497,6 +503,10 @@ function findingName(finding: Finding): string {
   if (finding.reason.startsWith('exclusion ')) {
     return 'Exclusion';
   }
+  if (isRequestBodyExceptionReason(finding.reason)) {
+    const index = requestBodyExceptionIndex(finding.reason);
+    return index === undefined ? 'Request body exception' : `Request body exception ${index}`;
+  }
   if (finding.reason.startsWith('CRS')) {
     return 'CRS override';
   }
@@ -524,6 +534,24 @@ function resourceForPosture(
     return policy;
   }
   return undefined;
+}
+
+function findingResource(
+  finding: Finding,
+  resolved: ResolvedRef[],
+  policy: ScoreResource
+): ScoreResource | undefined {
+  if (finding.crowdSec) {
+    return {
+      kind: 'CrowdSecCollection',
+      namespace: finding.crowdSec.namespace,
+      name: finding.crowdSec.name,
+    };
+  }
+  if (isRequestBodyExceptionReason(finding.reason)) {
+    return policy;
+  }
+  return resourceFromReason(finding.reason, resolved);
 }
 
 function crsWinner(findings: Finding[]): ScoreResource | undefined {

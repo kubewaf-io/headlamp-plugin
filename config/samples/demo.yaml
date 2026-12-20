@@ -252,6 +252,14 @@ spec:
       name: edge
   mode: Blocking
   inspection: RequestOnly
+  requestBodyAccess: true
+  requestBodyAccessExceptions:
+    - reason: Large uploads skip body buffering
+      match:
+        paths:
+          - exact: /api/assets
+        methods:
+          - POST
   ruleSetRefs:
     - group: waf.kubewaf.io
       kind: RuleSet

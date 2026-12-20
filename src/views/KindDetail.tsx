@@ -30,6 +30,7 @@ import {
 import { ExclusionWizard } from '../components/ExclusionWizard';
 import { LogPanel } from '../components/LogPanel';
 import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
+import { RequestBodyExceptionsPanel } from '../components/RequestBodyExceptionsPanel';
 import { ScoreCard } from '../components/ScoreCard';
 import { ScoreMark } from '../components/ScoreMark';
 import { ScoringRules } from '../components/ScoringRules';
@@ -49,6 +50,7 @@ import {
 } from '../logic/crowdsec';
 import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
 import { diagramScores, parsePosture } from '../logic/posture';
+import { requestBodyAccessEnabled, requestBodyExceptionSummary } from '../logic/requestbody';
 import { resolvePolicy } from '../logic/resolve';
 import { resourceClassFor } from '../resources';
 
@@ -166,9 +168,12 @@ export function KindDetail({
           resolution={resolution}
           posture={posture}
           points={points}
+          bodyAccess={requestBodyAccessEnabled(spec)}
+          bodyExceptionSummary={requestBodyExceptionSummary(spec)}
         />
       )}
       {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
+      {info.kind === 'WAFPolicy' && <RequestBodyExceptionsPanel spec={spec} />}
       {hasAccess(info.kind) && (
         <AllowedNamespacesPanel
           policy={access}
@@ -270,6 +275,8 @@ function summaryRows(kind: string, spec: Record<string, unknown>, status: Record
   if (kind === 'WAFPolicy') {
     add('Mode', spec.mode || 'Blocking');
     add('Inspection', spec.inspection || 'RequestOnly');
+    add('Request body access', spec.requestBodyAccess === false ? 'Off' : 'On');
+    add('Response body access', spec.responseBodyAccess === true ? 'On' : 'Off');
     add('CRS version', status.crsVersion);
     add('Rules loaded', status.rulesLoaded);
     add('Envoy extension policy', status.envoyExtensionPolicyName);

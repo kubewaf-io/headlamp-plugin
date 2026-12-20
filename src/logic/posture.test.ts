@@ -228,4 +228,88 @@ describe('diagram score points', () => {
     expect(points.nodes['Exclusion/other/missing']).toBeUndefined();
     expect(points.other[0].reason).toContain('exclusion other/missing');
   });
+
+  it('places request body access exception deductions on the policy', () => {
+    const exact =
+      'request body access exception 0 disables request body: 8 x exact path 0.5 x methods 0.8 = 3';
+    const capped =
+      'request body access exception 1 disables request body: 8 x prefix path 0.6 = 5, capped to 3';
+    const rules = scoringRules(
+      [
+        { points: 8, reason: 'request body access' },
+        { points: -3, reason: exact },
+        { points: -3, reason: capped },
+      ],
+      resolved,
+      policy
+    );
+    const first = rules.find(rule => rule.reason === exact);
+    const second = rules.find(rule => rule.reason === capped);
+    expect(first).toMatchObject({
+      name: 'Request body exception 0',
+      lost: 3,
+      passed: false,
+      resource: policy,
+    });
+    expect(first?.hint).toContain('cannot deduct more than 8');
+    expect(second).toMatchObject({
+      name: 'Request body exception 1',
+      lost: 3,
+      resource: policy,
+    });
+    expect(second?.hint).toContain('capped');
+    expect(scoreMarkKeys(rules)).toEqual(expect.arrayContaining(['WAFPolicy/shop/storefront']));
+
+    const points = diagramScores(
+      [
+        { points: 8, reason: 'request body access' },
+        { points: -3, reason: exact },
+        { points: -3, reason: capped },
+      ],
+      resolved,
+      policy,
+      resolved
+    );
+    expect(points.nodes['WAFPolicy/shop/storefront']).toMatchObject({
+      plus: 8,
+      minus: 6,
+      net: 2,
+    });
+    expect(points.nodes['WAFPolicy/shop/storefront'].findings.map(item => item.reason)).toEqual([
+      'request body access',
+      exact,
+      capped,
+    ]);
+    expect(points.other).toEqual([]);
+  });
+
+  it('emits no request body exception findings when body access is off', () => {
+    const rules = scoringRules(
+      [
+        { points: 15, reason: 'Blocking' },
+        { points: 4, reason: 'RequestOnly inspection' },
+      ],
+      resolved,
+      policy
+    );
+    expect(rules.find(rule => rule.id === 'request-body')).toMatchObject({
+      earned: 0,
+      lost: 8,
+      passed: false,
+    });
+    expect(rules.some(rule => rule.reason.includes('request body access exception'))).toBe(false);
+    const points = diagramScores(
+      [
+        { points: 15, reason: 'Blocking' },
+        { points: 4, reason: 'RequestOnly inspection' },
+      ],
+      resolved,
+      policy,
+      resolved
+    );
+    expect(points.nodes['WAFPolicy/shop/storefront'].findings.map(item => item.reason)).toEqual([
+      'Blocking',
+      'RequestOnly inspection',
+    ]);
+  });
 });
