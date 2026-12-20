@@ -44,6 +44,8 @@ export function PolicyGraph({
   resolution,
   posture,
   points,
+  bodyAccess = true,
+  bodyExceptionSummary = '',
 }: {
   policyNamespace: string;
   policyName: string;
@@ -55,6 +57,10 @@ export function PolicyGraph({
   posture?: PostureScore;
   /** Finding points placed on diagram nodes. */
   points?: DiagramPoints;
+  /** requestBodyAccess, default true. */
+  bodyAccess?: boolean;
+  /** Compact count of spec.requestBodyAccessExceptions. */
+  bodyExceptionSummary?: string;
 }) {
   const tone = conditionTone(rulesResolved);
   return (
@@ -96,7 +102,12 @@ export function PolicyGraph({
             kind="WAFPolicy"
             title={<ObjectLink kind="WAFPolicy" namespace={policyNamespace} name={policyName} />}
             tone={tone || 'warning'}
-            detail={[mode && `mode ${mode}`, crsVersion && `CRS ${crsVersion}`]
+            detail={[
+              mode && `mode ${mode}`,
+              crsVersion && `CRS ${crsVersion}`,
+              bodyAccess ? '' : 'body off',
+              bodyExceptionSummary,
+            ]
               .filter(Boolean)
               .join(' · ')}
             status={
@@ -104,6 +115,7 @@ export function PolicyGraph({
                 {conditionLabel(rulesResolved, 'No condition')}
               </StatusLabel>
             }
+            points={policyDeductionPoints(points, policyNamespace, policyName)}
             summary={posture ? <PolicyScore posture={posture} points={points} /> : undefined}
           />
         </NodeRow>
@@ -231,6 +243,24 @@ function bucket(points: DiagramPoints | undefined, kind: string, namespace: stri
 
 function bucketFor(points: DiagramPoints | undefined, node: ResolvedNode) {
   return bucket(points, node.kind, node.namespace, node.name);
+}
+
+/** Policy-card badges show deductions that belong to the WAFPolicy, such as body exceptions. */
+function policyDeductionPoints(
+  points: DiagramPoints | undefined,
+  namespace: string,
+  name: string
+): NodePoints | undefined {
+  const found = bucket(points, 'WAFPolicy', namespace, name);
+  if (!found) {
+    return undefined;
+  }
+  const findings = found.findings.filter(item => item.points < 0);
+  if (findings.length === 0) {
+    return undefined;
+  }
+  const minus = findings.reduce((sum, item) => sum + -item.points, 0);
+  return { plus: 0, minus, net: -minus, findings };
 }
 
 function FlowNode({
