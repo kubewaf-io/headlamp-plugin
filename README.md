@@ -13,7 +13,7 @@ A CrowdSecCollection page shows the hub name, description, author, tags, the Rea
 
 The exclusion wizard does not call `POST /v1/score`. That listener is off unless the chart enables it, and it requires a bearer token. The plugin does not estimate a new score on the client. Block lines use the operator's JSON summary (`kubewaf.block` / `kubewaf.detect`, schema v1 or v2). From a parsed line you can create an Exclusion with the real CRD shape.
 
-If the CRDs are not installed, the pages say so instead of failing.
+If the CRDs are not installed, the pages say so instead of failing. Installation is detected from API group discovery (`/apis/waf.kubewaf.io/v1alpha1` and `/apis/seclang.kubewaf.io/v1alpha1`), so a tenant account that cannot list CustomResourceDefinitions still sees namespaced kubeWAF resources. A discovery error other than HTTP 404 leaves installation unknown, and the missing-CRD banner stays hidden.
 
 ## Requirements
 
