@@ -8,9 +8,11 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import { K8s } from '@kinvolk/headlamp-plugin/lib';
+import { ApiProxy, K8s } from '@kinvolk/headlamp-plugin/lib';
+import { useEffect, useState } from 'react';
 import { KINDS } from './kinds';
 import { NamespaceInfo } from './logic/access';
+import { CrdState, loadCrdState } from './logic/crd';
 import { IndexedObject, indexObjects, KubeBody } from './logic/objects';
 import {
   CrowdSecCollection,
@@ -38,35 +40,36 @@ export interface ListedObject {
   };
 }
 
-export interface CrdState {
-  loading: boolean;
-  /** Undefined when CRDs could not be listed. */
-  names?: Set<string>;
-}
+export type { CrdState };
+export { crdInstalled } from './logic/crd';
 
+/** Detects kubeWAF CRDs from API group discovery on the current cluster. */
 export function useCrdState(): CrdState {
-  const [crds, error] = K8s.ResourceClasses.CustomResourceDefinition.useList();
-  if (!crds && !error) {
-    return { loading: true };
-  }
-  if (!crds) {
-    return { loading: false };
-  }
-  const names = new Set<string>();
-  for (const crd of crds) {
-    const name = crd.metadata?.name;
-    if (name) {
-      names.add(name);
-    }
-  }
-  return { loading: false, names };
-}
+  const cluster = K8s.useCluster();
+  const [state, setState] = useState<CrdState>({ loading: true });
 
-export function crdInstalled(state: CrdState, crdName: string): boolean | undefined {
-  if (state.loading || !state.names) {
-    return undefined;
-  }
-  return state.names.has(crdName);
+  useEffect(() => {
+    let cancelled = false;
+    setState({ loading: true });
+    loadCrdState(path =>
+      ApiProxy.request(path, cluster ? { method: 'GET', cluster } : { method: 'GET' }, true, true)
+    )
+      .then(next => {
+        if (!cancelled) {
+          setState(next);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setState({ loading: false });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cluster]);
+
+  return state;
 }
 
 export interface Catalog {
