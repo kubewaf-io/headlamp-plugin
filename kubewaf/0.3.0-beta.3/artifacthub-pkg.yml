@@ -1,0 +1,13 @@
+version: 0.3.0-beta.3
+name: kubewaf
+displayName: kubeWAF
+createdAt: "2026-12-24T08:51:56.203Z"
+description: Headlamp plugin for kubeWAF policies, rule sets, and data-plane logs.
+license: Apache-2.0
+prerelease: true
+homeURL: https://github.com/kubewaf-io/headlamp-plugin
+annotations:
+  headlamp/plugin/version-compat: ">=0.46.0"
+  headlamp/plugin/distro-compat: in-cluster,web,desktop
+  headlamp/plugin/archive-url: https://github.com/kubewaf-io/headlamp-plugin/releases/download/v0.3.0-beta.3/kubewaf-0.3.0-beta.3.tar.gz
+  headlamp/plugin/archive-checksum: sha256:e8fcc5a3457988446bd0df884834191dfdcd39bb575d95ebc574bdf1310686cf
