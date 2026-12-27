@@ -209,30 +209,119 @@ export function parseSummary(value: RawPart): BlockSummary {
   return summary;
 }
 
+const ENVELOPE_FIELDS = ['msg', 'message', 'log'] as const;
+const MAX_UNWRAP_DEPTH = 6;
+
 export function extractJsonObjects(line: string): { timestamp?: string; value: RawPart }[] {
   const timestamp = line.match(TIMESTAMP)?.[1];
   const found: { timestamp?: string; value: RawPart }[] = [];
+  collectJsonObjects(line, timestamp, found, 0);
+  return dedupeJsonObjects(found);
+}
+
+/**
+ * Collect JSON objects from a log line, including Zap/Envoy envelopes whose
+ * Coraza text lives in msg/message, and kubeWAF JSON that Coraza wrote with
+ * escaped quotes.
+ */
+function collectJsonObjects(
+  text: string,
+  timestamp: string | undefined,
+  found: { timestamp?: string; value: RawPart }[],
+  depth: number
+): void {
+  if (!text || depth > MAX_UNWRAP_DEPTH) {
+    return;
+  }
+  const scanned = scanJsonObjects(text);
+  for (const value of scanned) {
+    found.push({ timestamp, value });
+    const record = value as RawPart & Record<string, unknown>;
+    for (const field of ENVELOPE_FIELDS) {
+      const inner = record[field];
+      if (typeof inner === 'string' && inner.includes('{')) {
+        collectJsonObjects(inner, timestamp, found, depth + 1);
+      }
+    }
+  }
+  if (scanned.length === 0 && looksEscapedJson(text)) {
+    const unescaped = unescapeJsonEscapes(text);
+    if (unescaped !== text) {
+      collectJsonObjects(unescaped, timestamp, found, depth + 1);
+    }
+  }
+}
+
+function scanJsonObjects(text: string): RawPart[] {
+  const found: RawPart[] = [];
   let index = 0;
-  while (index < line.length) {
-    const start = line.indexOf('{', index);
+  while (index < text.length) {
+    const start = text.indexOf('{', index);
     if (start < 0) {
       break;
     }
-    const end = jsonEnd(line, start);
+    const end = jsonEnd(text, start);
     if (end < 0) {
       break;
     }
     try {
-      const value = JSON.parse(line.slice(start, end)) as RawPart;
+      const value = JSON.parse(text.slice(start, end)) as RawPart;
       if (value && typeof value === 'object') {
-        found.push({ timestamp, value });
+        found.push(value);
       }
     } catch {
-      // Not a kubeWAF object. Keep scanning.
+      // Not a JSON object. Keep scanning.
     }
     index = Math.max(end, start + 1);
   }
   return found;
+}
+
+function looksEscapedJson(text: string): boolean {
+  return text.includes('\\"') || text.includes('{\\');
+}
+
+/** Undo one layer of JSON string escaping (`\"`, `\\`, `\uXXXX`). */
+function unescapeJsonEscapes(text: string): string {
+  return text.replace(/\\(u[0-9a-fA-F]{4}|["\\/bfnrt])/g, (match, seq: string) => {
+    if (seq.startsWith('u')) {
+      return String.fromCharCode(parseInt(seq.slice(1), 16));
+    }
+    switch (seq) {
+      case '"':
+      case '\\':
+      case '/':
+        return seq;
+      case 'b':
+        return '\b';
+      case 'f':
+        return '\f';
+      case 'n':
+        return '\n';
+      case 'r':
+        return '\r';
+      case 't':
+        return '\t';
+      default:
+        return match;
+    }
+  });
+}
+
+function dedupeJsonObjects(
+  items: { timestamp?: string; value: RawPart }[]
+): { timestamp?: string; value: RawPart }[] {
+  const seen = new Set<string>();
+  const unique: { timestamp?: string; value: RawPart }[] = [];
+  for (const item of items) {
+    const key = JSON.stringify(item.value);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
 }
 
 function jsonEnd(text: string, start: number): number {
@@ -275,7 +364,25 @@ function isPartFragment(value: RawPart): boolean {
 
 /** True for a composer waf-audit record. Those lines are not block summaries. */
 export function isWafAuditLine(line: string): boolean {
-  return WAF_AUDIT_LINE.test(line);
+  if (WAF_AUDIT_LINE.test(line)) {
+    return true;
+  }
+  for (const value of scanJsonObjects(line)) {
+    const record = value as RawPart & Record<string, unknown>;
+    for (const field of ENVELOPE_FIELDS) {
+      const inner = record[field];
+      if (typeof inner === 'string' && WAF_AUDIT_LINE.test(inner)) {
+        return true;
+      }
+    }
+  }
+  if (looksEscapedJson(line)) {
+    const unescaped = unescapeJsonEscapes(line);
+    if (unescaped !== line && WAF_AUDIT_LINE.test(unescaped)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Block summaries and waf-audit records. Other Envoy lines are noise. */
