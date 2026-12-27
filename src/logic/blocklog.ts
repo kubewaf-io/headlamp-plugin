@@ -91,6 +91,9 @@ interface RawPart {
 
 const TIMESTAMP = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/;
 
+/** Composer 0.18 writes each SecAuditLogType envoy record as `waf-audit {json}`. */
+const WAF_AUDIT_LINE = /\bwaf-audit\s+\{/;
+
 export function queryUnescape(value: string): string {
   return decodeURIComponent(value.replace(/\+/g, ' '));
 }
@@ -270,15 +273,29 @@ function isPartFragment(value: RawPart): boolean {
   return typeof value.part === 'number' && !value.event;
 }
 
+/** True for a composer waf-audit record. Those lines are not block summaries. */
+export function isWafAuditLine(line: string): boolean {
+  return WAF_AUDIT_LINE.test(line);
+}
+
+/** Block summaries and waf-audit records. Other Envoy lines are noise. */
+export function isKubeWafLogLine(line: string): boolean {
+  return line.includes('kubewaf.') || isWafAuditLine(line);
+}
+
 /**
  * Group a pod log into block summaries. A core line starts a block.
  * Following part fragments belong to it until the next core line.
+ * waf-audit records are skipped so they cannot start or extend a block.
  */
 export function parseLogText(text: string): ParsedBlock[] {
   const lines = text.split(/\r?\n/);
   const blocks: { timestamp?: string; parts: RawPart[] }[] = [];
   let current: { timestamp?: string; parts: RawPart[] } | undefined;
   for (const line of lines) {
+    if (isWafAuditLine(line)) {
+      continue;
+    }
     for (const item of extractJsonObjects(line)) {
       if (isBlockEvent(item.value)) {
         current = { timestamp: item.timestamp, parts: [item.value] };
