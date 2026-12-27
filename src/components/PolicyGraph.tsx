@@ -46,6 +46,7 @@ export function PolicyGraph({
   points,
   bodyAccess = true,
   bodyExceptionSummary = '',
+  configSummary = '',
 }: {
   policyNamespace: string;
   policyName: string;
@@ -61,6 +62,8 @@ export function PolicyGraph({
   bodyAccess?: boolean;
   /** Compact count of spec.requestBodyAccessExceptions. */
   bodyExceptionSummary?: string;
+  /** Compact audit and metrics labels when they leave the default. */
+  configSummary?: string;
 }) {
   const tone = conditionTone(rulesResolved);
   return (
@@ -107,6 +110,7 @@ export function PolicyGraph({
               crsVersion && `CRS ${crsVersion}`,
               bodyAccess ? '' : 'body off',
               bodyExceptionSummary,
+              configSummary,
             ]
               .filter(Boolean)
               .join(' · ')}

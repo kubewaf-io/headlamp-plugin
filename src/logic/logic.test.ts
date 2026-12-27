@@ -18,6 +18,8 @@ import {
 } from './access';
 import {
   decodeMatches,
+  isKubeWafLogLine,
+  isWafAuditLine,
   joinParts,
   logRows,
   parseLogText,
@@ -344,6 +346,62 @@ describe('block log', () => {
     });
     expect(summary.schema).toBe('v1');
     expect(summary.rules[0].msg).toBe('range header');
+  });
+
+  it('skips waf-audit records and still joins block parts around them', () => {
+    const block = JSON.stringify({
+      schema: 'v2',
+      event: 'kubewaf.block',
+      action: 'deny',
+      policy: 'shop/storefront',
+      method: 'GET',
+      path: '/catalog/item',
+      request_id: 'req-audit-1',
+      matches,
+    });
+    const audit =
+      'waf-audit {"transaction_id":"req-audit-1","unix_timestamp":1765400000,"rule_ids":[921230],"cut":"size","bytes":16000}';
+    const nestedAudit =
+      '2026-12-10T12:00:03.000000000Z [info][dynamic_modules] waf-audit {"transaction":{"id":"req-audit-2","request":{"uri":"/catalog/item"}},"messages":[{"data":{"id":921230}}]}';
+    const partA = JSON.stringify({
+      schema: 'v2',
+      part: 1,
+      event: 'kubewaf.block',
+      action: 'deny',
+      policy: 'shop/',
+      path: '/hea',
+      request_id: 'req-part-audit',
+    });
+    const partB = JSON.stringify({
+      schema: 'v2',
+      part: 2,
+      policy: 'storefront',
+      path: 'lth',
+    });
+    expect(isWafAuditLine(audit)).toBe(true);
+    expect(isWafAuditLine(nestedAudit)).toBe(true);
+    expect(isWafAuditLine(block)).toBe(false);
+    expect(isKubeWafLogLine(audit)).toBe(true);
+    expect(isKubeWafLogLine('envoy access log')).toBe(false);
+    expect(isKubeWafLogLine(`prefix ${block}`)).toBe(true);
+
+    const mixed = parseLogText(
+      [
+        `2026-12-10T12:00:00.000000000Z ${block}`,
+        `2026-12-10T12:00:01.000000000Z ${audit}`,
+        nestedAudit,
+        `2026-12-10T12:00:04.000000000Z ${partA}`,
+        `2026-12-10T12:00:04.100000000Z ${audit}`,
+        `2026-12-10T12:00:04.200000000Z ${partB}`,
+      ].join('\n')
+    );
+    expect(mixed).toHaveLength(2);
+    expect(mixed[0].summary.event).toBe('kubewaf.block');
+    expect(mixed[0].summary.requestId).toBe('req-audit-1');
+    expect(mixed[0].summary.rules[0].id).toBe('921230');
+    expect(mixed[1].summary.policy).toBe('shop/storefront');
+    expect(mixed[1].summary.path).toBe('/health');
+    expect(parseLogText(audit)).toEqual([]);
   });
 });
 

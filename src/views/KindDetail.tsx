@@ -29,6 +29,7 @@ import {
 } from '../components/CrowdSecPanel';
 import { ExclusionWizard } from '../components/ExclusionWizard';
 import { LogPanel } from '../components/LogPanel';
+import { PolicyConfigPanel } from '../components/PolicyConfigPanel';
 import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
 import { RequestBodyExceptionsPanel } from '../components/RequestBodyExceptionsPanel';
 import { ScoreCard } from '../components/ScoreCard';
@@ -49,6 +50,7 @@ import {
   translatedRuleIds,
 } from '../logic/crowdsec';
 import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
+import { auditSummary, metricsSummary, policyConfigDiagramDetail } from '../logic/policyconfig';
 import { diagramScores, parsePosture } from '../logic/posture';
 import { requestBodyAccessEnabled, requestBodyExceptionSummary } from '../logic/requestbody';
 import { resolvePolicy } from '../logic/resolve';
@@ -170,10 +172,12 @@ export function KindDetail({
           points={points}
           bodyAccess={requestBodyAccessEnabled(spec)}
           bodyExceptionSummary={requestBodyExceptionSummary(spec)}
+          configSummary={policyConfigDiagramDetail(spec)}
         />
       )}
       {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
       {info.kind === 'WAFPolicy' && <RequestBodyExceptionsPanel spec={spec} />}
+      {info.kind === 'WAFPolicy' && <PolicyConfigPanel spec={spec} />}
       {hasAccess(info.kind) && (
         <AllowedNamespacesPanel
           policy={access}
@@ -277,6 +281,8 @@ function summaryRows(kind: string, spec: Record<string, unknown>, status: Record
     add('Inspection', spec.inspection || 'RequestOnly');
     add('Request body access', spec.requestBodyAccess === false ? 'Off' : 'On');
     add('Response body access', spec.responseBodyAccess === true ? 'On' : 'Off');
+    add('Audit', auditSummary(spec));
+    add('Metrics', metricsSummary(spec));
     add('CRS version', status.crsVersion);
     add('Rules loaded', status.rulesLoaded);
     add('Envoy extension policy', status.envoyExtensionPolicyName);

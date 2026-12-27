@@ -260,6 +260,13 @@ spec:
           - exact: /api/assets
         methods:
           - POST
+  logging:
+    audit:
+      engine: RelevantOnly
+      parts: AHZ
+  metrics:
+    ruleMatches: true
+    matchedRulesMetadata: true
   ruleSetRefs:
     - group: waf.kubewaf.io
       kind: RuleSet

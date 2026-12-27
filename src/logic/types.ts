@@ -32,6 +32,41 @@ export interface RequestBodyAccessException {
   match: ExclusionMatch;
 }
 
+/** Coraza audit engine. Off is the default and emits no SecAudit* directives. */
+export type AuditEngine = 'Off' | 'RelevantOnly' | 'On';
+
+/**
+ * Coraza audit records for one WAFPolicy.
+ * RelevantOnly and On need composer 0.18 or newer.
+ */
+export interface AuditSpec {
+  /** Defaults to Off when unset. */
+  engine?: AuditEngine | string;
+  /**
+   * SecAuditLogParts. Allowed letters are A, H, K, and Z (1–16 chars).
+   * Unset leaves @coraza.conf's SecAuditLogParts in place.
+   */
+  parts?: string;
+}
+
+/** Per-policy log knob: debug level, matched values, and optional audit records. */
+export interface LoggingSpec {
+  /** Defaults to Normal when unset. */
+  level?: string;
+  matchedValues?: boolean;
+  audit?: AuditSpec;
+}
+
+/**
+ * Composer filter metrics and matched-rule metadata.
+ * Both fields default false and are omitted from the filter JSON when unset.
+ * True needs composer 0.18 or newer.
+ */
+export interface MetricsSpec {
+  ruleMatches?: boolean;
+  matchedRulesMetadata?: boolean;
+}
+
 /** WAFPolicy.spec from waf.kubewaf.io/v1alpha1. */
 export interface WAFPolicySpec {
   targetRefs?: ObjectRef[];
@@ -46,6 +81,7 @@ export interface WAFPolicySpec {
   customRules?: RuleSelector[];
   ruleSetRefs?: ObjectRef[];
   moduleName?: string;
-  logging?: Record<string, unknown>;
+  logging?: LoggingSpec;
+  metrics?: MetricsSpec;
   rateLimit?: unknown[];
 }

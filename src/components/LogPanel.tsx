@@ -35,7 +35,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { LogRow, logRows, matchesScope, parseLogText } from '../logic/blocklog';
+import { isKubeWafLogLine, LogRow, logRows, matchesScope, parseLogText } from '../logic/blocklog';
 import {
   discoverScope,
   envoyContainer,
@@ -243,7 +243,7 @@ export function LogPanel({
         .map(line => `${pod} ${line}`)
     )
     .filter(line => {
-      if (hideNoise && !line.includes('kubewaf.')) {
+      if (hideNoise && !isKubeWafLogLine(line)) {
         return false;
       }
       return line.toLowerCase().includes(rawQuery.trim().toLowerCase());
@@ -258,7 +258,8 @@ export function LogPanel({
     <SectionBox title="Data-plane logs">
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {scopeSummary(discovery, proxyNamespace)}. Logs are read with HTTP GET and, when live is on,
-        polled every {LOG_POLL_MS / 1000}s. A WebSocket follow stream is not used.
+        polled every {LOG_POLL_MS / 1000}s. A WebSocket follow stream is not used. The table lists
+        kubewaf.block and kubewaf.detect summaries. Composer waf-audit records stay in the raw log.
       </Typography>
       {podError && <Alert severity="warning">{podError.message}</Alert>}
       {gatewayApiNote && selected.pods.length === 0 && (
@@ -467,7 +468,7 @@ export function LogPanel({
                   onChange={event => setHideNoise(event.target.checked)}
                 />
               }
-              label="Hide lines without kubewaf"
+              label="Hide lines without kubeWAF"
             />
           </Box>
           <Box
