@@ -279,6 +279,7 @@ export function LogPanel({
             labelId="kubewaf-pod-filter"
             label="Pods"
             value={podFilter}
+            displayEmpty
             onChange={event => {
               setPodFilter(event.target.value);
               setPage(0);
