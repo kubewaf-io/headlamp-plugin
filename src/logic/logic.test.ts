@@ -11,6 +11,7 @@
 import {
   DEFAULT_NAMESPACE_PAGE_SIZE,
   NAMESPACE_PAGE_SIZES,
+  NamespaceInfo,
   namespaceMayUse,
   namespacePage,
   namespacesThatMayUse,
@@ -27,7 +28,7 @@ import {
   queryUnescape,
 } from './blocklog';
 import { conditionTone, failingConditions, findCondition } from './conditions';
-import { podRole, rankPods } from './dataplane';
+import { PodIdentity, podRole, rankPods } from './dataplane';
 import {
   buildExclusion,
   draftErrors,
@@ -177,7 +178,7 @@ describe('policy resolution', () => {
     },
   ];
   const index = indexObjects(bodies);
-  const namespaces = [
+  const namespaces: NamespaceInfo[] = [
     { name: 'shop', labels: { team: 'store' } },
     { name: 'other', labels: {} },
   ];
@@ -475,7 +476,7 @@ describe('conditions and pods', () => {
       gatewayNamespace: 'shop',
       proxyNamespace: 'envoy-gateway-system',
     };
-    const pods = [
+    const pods: PodIdentity[] = [
       { name: 'operator', namespace: 'kubewaf', labels: { 'app.kubernetes.io/name': 'kubewaf' } },
       {
         name: 'envoy-shop',

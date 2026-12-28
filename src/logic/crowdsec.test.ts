@@ -8,6 +8,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
+import { NamespaceInfo } from './access';
 import {
   crowdSecRuleCount,
   mergeCrowdSecRefs,
@@ -133,7 +134,7 @@ describe('crowdsec reference resolution', () => {
     },
   ];
   const index = indexObjects(bodies);
-  const namespaces = [
+  const namespaces: NamespaceInfo[] = [
     { name: 'shop', labels: { team: 'store' } },
     { name: 'other', labels: {} },
     { name: 'platform', labels: {} },

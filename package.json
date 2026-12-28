@@ -32,14 +32,13 @@
       "plugin:jsx-a11y/recommended"
     ]
   },
-  "overrides": {
-    "typescript": "7.1.2"
-  },
   "engines": {
     "node": ">=22",
     "npm": ">=10"
   },
   "devDependencies": {
-    "@kinvolk/headlamp-plugin": "0.14.0"
+    "@kinvolk/headlamp-plugin": "0.14.0",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2"
   }
 }
