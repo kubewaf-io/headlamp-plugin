@@ -45,7 +45,7 @@ jobs:
         uses: projectcapsule/github-actions/headlamp-test@84ff57abf7d51892eaf19efbbddefcfe56969071
         with:
           build-root: .
-          node-version: '22'
+          node-version: '26'
       - name: Package the checked bundle
         run: node .github/scripts/release.mjs package "$RUNNER_TEMP/kubewaf-plugin"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

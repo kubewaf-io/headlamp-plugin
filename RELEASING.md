@@ -35,14 +35,14 @@ Accepted tags are `vMAJOR.MINOR.PATCH` and a prerelease suffix such as `v0.1.0-r
 
 Watch the Release workflow on that tag. Jobs run in order:
 
-1. **Check and package.** Validates the tag, stamps the version, then runs the Capsule [`headlamp-test`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-test) action (npm ci, lint, `format --check`, typecheck, test, build) on Node.js 22. It packages `kubewaf-<version>.tar.gz` and a container context.
+1. **Check and package.** Validates the tag, stamps the version, then runs the Capsule [`headlamp-test`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-test) action (npm ci, lint, `format --check`, typecheck, test, build) on Node.js 26. It packages `kubewaf-<version>.tar.gz` and a container context.
 2. **Publish container image.** Pushes the GHCR tags above. Uses `GITHUB_TOKEN` with `packages: write`.
 3. **Publish GitHub release.** Confirms the tag points at this commit, creates a draft with generated notes, uploads the tarball and `SHA256SUMS`, then publishes the draft. Prerelease tags pass `--prerelease --latest=false`.
 4. **Publish Artifact Hub metadata.** Capsule [`headlamp-publish`](https://github.com/projectcapsule/github-actions/tree/main/headlamp-publish) checks the uploaded archive's SHA-256, then commits `kubewaf/<version>/artifacthub-pkg.yml` on the `artifacthub` branch. If that branch has no `artifacthub-repo.yml`, the job copies the file from this checkout unchanged, including `repositoryID`. Later runs leave an existing `artifacthub-repo.yml` alone.
 
 `workflow_dispatch` runs the checks only. It does not publish. Publishing happens on a push of a `v*` tag.
 
-The existing [CI workflow](.github/workflows/ci.yml) is unchanged. It still lints, typechecks, tests, and builds on Node.js 22. The release workflow repeats those checks and adds the format check before it packages.
+The existing [CI workflow](.github/workflows/ci.yml) is unchanged. It still lints, typechecks, tests, and builds on Node.js 26. The release workflow repeats those checks and adds the format check before it packages.
 
 ## Try packaging without publishing
 
