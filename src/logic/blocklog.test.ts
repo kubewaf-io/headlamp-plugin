@@ -9,12 +9,14 @@
  */
 
 import {
+  decodeMatches,
   extractJsonObjects,
   isKubeWafLogLine,
   isWafAuditLine,
   lineTimestamp,
   logRows,
   matchesScope,
+  parseCorazaRuleMessages,
   parseLogText,
   parseSummary,
 } from './blocklog';
@@ -484,5 +486,90 @@ describe('schema v2 request fields', () => {
     expect(parsed[0].summary.rules[0].id).toBe('921230');
     expect(isKubeWafLogLine(scores)).toBe(true);
     expect(lineTimestamp(core)).toBe(new Date(1765400000.1 * 1000).toISOString());
+  });
+});
+
+describe('rule messages', () => {
+  const MATCHES_NO_MSG =
+    '.921230%2Fwarning%3AREQUEST_HEADERS%3Arange~920170%2Fcritical%3AREQUEST_METHOD%7e';
+
+  function crsWarning(ruleId: string, message: string, uniqueId: string): string {
+    return (
+      `[client "198.51.100.10"] Coraza: Warning. ${message} [file ""] [line "1"] ` +
+      `[id "${ruleId}"] [rev ""] [msg "${message}"] [data ""] [severity "warning"] ` +
+      `[ver ""] [maturity "0"] [accuracy "0"] [hostname "api.example.com"] ` +
+      `[uri "/api/test"] [unique_id "${uniqueId}"]`
+    );
+  }
+
+  it('decodes schema v2 match ids, severity, and variables without inventing a message', () => {
+    expect(decodeMatches(MATCHES_NO_MSG)).toEqual([
+      { id: '921230', severity: 'warning', variable: 'REQUEST_HEADERS:range' },
+      { id: '920170', severity: 'critical', variable: 'REQUEST_METHOD' },
+    ]);
+    const parsed = parseLogText(
+      `${TIMESTAMP} ${JSON.stringify(coreBlock({ matches: MATCHES_NO_MSG }))}`
+    );
+    const rows = logRows(parsed);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      ruleId: '921230',
+      severity: 'warning',
+      variable: 'REQUEST_HEADERS:range',
+      message: '',
+    });
+    expect(rows[1]).toMatchObject({
+      ruleId: '920170',
+      severity: 'critical',
+      variable: 'REQUEST_METHOD',
+      message: '',
+    });
+    expect(rows[0].message).not.toBe(rows[0].severity);
+  });
+
+  it('fills Message from a Coraza warning for the same request and rule id', () => {
+    const warning = zapEnvelope(
+      crsWarning('921230', 'Request header restricted by policy', 'req-synth-1')
+    );
+    const block = zapEnvelope(corazaWarning(coreBlock({ matches: MATCHES_NO_MSG })));
+    const parsed = parseLogText(`${warning}\n${block}`);
+    const rows = logRows(parsed);
+    expect(rows[0]).toMatchObject({
+      ruleId: '921230',
+      message: 'Request header restricted by policy',
+    });
+    expect(rows[1]).toMatchObject({
+      ruleId: '920170',
+      message: '',
+    });
+  });
+
+  it('does not use a Coraza warning from a different request id', () => {
+    const warning = zapEnvelope(
+      crsWarning('921230', 'Request header restricted by policy', 'req-other')
+    );
+    const block = `${TIMESTAMP} ${JSON.stringify(coreBlock({ matches: MATCHES_NO_MSG }))}`;
+    const rows = logRows(parseLogText(`${warning}\n${block}`));
+    expect(rows[0].message).toBe('');
+  });
+
+  it('keeps a v1 rules array message and ignores kubeWAF diagnostic [msg] JSON', () => {
+    const v1 = JSON.stringify({
+      event: 'kubewaf.detect',
+      action: 'detect',
+      policy: 'shop/storefront',
+      method: 'POST',
+      path: '/api/test',
+      host: 'api.example.com',
+      client_ip: '198.51.100.10',
+      request_id: 'req-v1-1',
+      rules: [{ id: '921230', msg: 'URI matched', variable: 'REQUEST_URI', severity: 'warning' }],
+    });
+    expect(logRows(parseLogText(`${TIMESTAMP} ${v1}`))[0].message).toBe('URI matched');
+
+    const diagnostic = zapEnvelope(corazaWarning(coreBlock()));
+    const messages = parseCorazaRuleMessages(diagnostic);
+    expect(messages.get('req-synth-1')?.get('980100')).toBeUndefined();
+    expect(messages.get('req-synth-1')?.get('921230')).toBeUndefined();
   });
 });

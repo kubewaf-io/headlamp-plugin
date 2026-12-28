@@ -463,10 +463,18 @@ function isSchemaV2PartLine(line: string): boolean {
   return /schema/.test(line) && /9801(?:0[0-9]|[1-6][0-9])/.test(line);
 }
 
+const CORAZA_RULE_ID = /\[id "(\d+)"\]/;
+const CORAZA_RULE_MSG = /\[msg "((?:\\.|[^"\\])*)"\]/;
+const CORAZA_UNIQUE_ID = /\[unique_id "([^"]+)"\]/;
+/** kubeWAF schema v2 diagnostic parts use ids 980100–980162. */
+const KUBEWAF_DIAGNOSTIC_ID = /^9801\d{2}$/;
+
 /**
  * Group a pod log into block summaries. A core line starts a block.
  * Following part fragments belong to it until the next core line.
  * waf-audit records are skipped so they cannot start or extend a block.
+ * Schema v2 matches have no msg, so Coraza warning lines for the same
+ * request id and rule id fill RuleHit.msg when they are present.
  */
 export function parseLogText(text: string): ParsedBlock[] {
   const lines = text.split(/\r?\n/);
@@ -490,10 +498,115 @@ export function parseLogText(text: string): ParsedBlock[] {
       }
     }
   }
-  return blocks.map(block => ({
+  const parsed = blocks.map(block => ({
     timestamp: block.timestamp,
     summary: joinParts(block.parts),
   }));
+  attachCorazaMessages(parsed, parseCorazaRuleMessages(text));
+  return parsed;
+}
+
+/**
+ * Coraza error-log messages keyed by unique_id then rule id.
+ * kubeWAF diagnostic lines whose [msg] is the JSON summary are skipped.
+ */
+export function parseCorazaRuleMessages(text: string): Map<string, Map<string, string>> {
+  const byRequest = new Map<string, Map<string, string>>();
+  for (const line of text.split(/\r?\n/)) {
+    for (const coraza of collectCorazaTexts(line)) {
+      const ruleId = coraza.match(CORAZA_RULE_ID)?.[1];
+      const uniqueId = coraza.match(CORAZA_UNIQUE_ID)?.[1];
+      const rawMsg = coraza.match(CORAZA_RULE_MSG)?.[1];
+      if (!ruleId || !uniqueId || rawMsg === undefined || KUBEWAF_DIAGNOSTIC_ID.test(ruleId)) {
+        continue;
+      }
+      const message = unescapeCorazaQuoted(rawMsg).trim();
+      if (!message || message.startsWith('{')) {
+        continue;
+      }
+      let byRule = byRequest.get(uniqueId);
+      if (!byRule) {
+        byRule = new Map();
+        byRequest.set(uniqueId, byRule);
+      }
+      if (!byRule.has(ruleId)) {
+        byRule.set(ruleId, message);
+      }
+    }
+  }
+  return byRequest;
+}
+
+function attachCorazaMessages(
+  blocks: ParsedBlock[],
+  messages: Map<string, Map<string, string>>
+): void {
+  for (const block of blocks) {
+    const byRule = messages.get(block.summary.requestId);
+    if (!byRule) {
+      continue;
+    }
+    for (const rule of block.summary.rules) {
+      if (rule.msg) {
+        continue;
+      }
+      const message = byRule.get(rule.id);
+      if (message) {
+        rule.msg = message;
+      }
+    }
+  }
+}
+
+function collectCorazaTexts(line: string): string[] {
+  const texts: string[] = [];
+  const seen = new Set<string>();
+  const visit = (value: string, depth: number) => {
+    if (!value || depth > MAX_UNWRAP_DEPTH || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    if (value.includes('Coraza:')) {
+      texts.push(value);
+    }
+    let index = 0;
+    while (index < value.length) {
+      const start = value.indexOf('{', index);
+      if (start < 0) {
+        break;
+      }
+      const end = jsonEnd(value, start);
+      if (end < 0) {
+        break;
+      }
+      try {
+        const parsed = JSON.parse(value.slice(start, end)) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object') {
+          for (const field of ENVELOPE_FIELDS) {
+            const inner = parsed[field];
+            if (typeof inner === 'string') {
+              visit(inner, depth + 1);
+            }
+          }
+        }
+      } catch {
+        // Not a JSON object. Keep scanning.
+      }
+      index = Math.max(end, start + 1);
+    }
+    if (looksEscapedJson(value)) {
+      const unescaped = unescapeJsonEscapes(value);
+      if (unescaped !== value) {
+        visit(unescaped, depth + 1);
+      }
+    }
+  };
+  visit(line, 0);
+  return texts;
+}
+
+function unescapeCorazaQuoted(value: string): string {
+  return value.replace(/\\(["\\])/g, '$1');
 }
 
 export function logRows(blocks: ParsedBlock[]): LogRow[] {
@@ -508,7 +621,7 @@ export function logRows(blocks: ParsedBlock[]): LogRow[] {
         key: `${summary.requestId || blockIndex}:${ruleId}:${variable}:${ruleIndex}`,
         timestamp: block.timestamp,
         ruleId,
-        message: ruleMessage(rule, summary),
+        message: ruleMessage(rule),
         method: summary.method,
         uri: summary.path,
         variable,
@@ -526,17 +639,8 @@ export function logRows(blocks: ParsedBlock[]): LogRow[] {
   return rows;
 }
 
-function ruleMessage(rule: RuleHit | undefined, summary: BlockSummary): string {
-  if (rule?.msg) {
-    return rule.msg;
-  }
-  if (rule?.severity) {
-    return rule.severity;
-  }
-  if (summary.event) {
-    return summary.event;
-  }
-  return '';
+function ruleMessage(rule: RuleHit | undefined): string {
+  return rule?.msg?.trim() ?? '';
 }
 
 export function matchesScope(

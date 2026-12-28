@@ -380,7 +380,6 @@ export function LogPanel({
         <TableHead>
           <TableRow>
             <TableCell>Time</TableCell>
-            <TableCell>Pod</TableCell>
             <TableCell>Action</TableCell>
             <TableCell>Rule</TableCell>
             <TableCell>Severity</TableCell>
@@ -389,6 +388,7 @@ export function LogPanel({
             <TableCell>URI</TableCell>
             <TableCell>Variable</TableCell>
             <TableCell>Client</TableCell>
+            <TableCell>Pod</TableCell>
             <TableCell />
           </TableRow>
         </TableHead>
@@ -404,18 +404,20 @@ export function LogPanel({
                 hover
                 onClick={() => setExpanded(value => (value === row.key ? '' : row.key))}
               >
-                <TableCell>{row.timestamp || ''}</TableCell>
-                <TableCell>{row.pod}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.timestamp || ''}</TableCell>
                 <TableCell>
                   <ActionChip event={row.event} action={row.action} />
                 </TableCell>
                 <TableCell>{row.ruleId}</TableCell>
                 <TableCell>{row.severity}</TableCell>
-                <TableCell>{row.message}</TableCell>
+                <TableCell sx={{ maxWidth: 280, whiteSpace: 'normal', wordBreak: 'break-word' }}>
+                  {row.message || '—'}
+                </TableCell>
                 <TableCell>{row.method}</TableCell>
                 <TableCell>{[row.host, row.uri].filter(Boolean).join(' ')}</TableCell>
                 <TableCell>{row.variable}</TableCell>
                 <TableCell>{row.clientIp}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{row.pod}</TableCell>
                 <TableCell>
                   <Button
                     size="small"

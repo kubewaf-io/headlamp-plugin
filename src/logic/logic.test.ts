@@ -312,7 +312,7 @@ describe('block log', () => {
     expect(prefixed[0].summary.path).toBe('/health');
     expect(rows[0]).toMatchObject({
       ruleId: '921230',
-      message: 'warning',
+      message: '',
       method: 'GET',
       uri: '/catalog/item',
       variable: 'REQUEST_HEADERS:range',
