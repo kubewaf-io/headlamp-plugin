@@ -280,12 +280,15 @@ export function LogPanel({
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
         <FormControl size="small" sx={{ minWidth: 220 }}>
-          <InputLabel id="kubewaf-pod-filter">Pods</InputLabel>
+          <InputLabel id="kubewaf-pod-filter" shrink>
+            Pods
+          </InputLabel>
           <Select
             labelId="kubewaf-pod-filter"
             label="Pods"
             value={podFilter}
             displayEmpty
+            notched
             onChange={event => {
               setPodFilter(event.target.value);
               setPage(0);
