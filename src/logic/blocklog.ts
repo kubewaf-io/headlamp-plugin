@@ -25,6 +25,24 @@ export interface RuleHit {
   disruptive?: boolean;
 }
 
+export interface AnomalyScores {
+  pl1?: string;
+  pl2?: string;
+  pl3?: string;
+  pl4?: string;
+}
+
+export interface AttackFamilies {
+  sqli?: string;
+  xss?: string;
+  rfi?: string;
+  lfi?: string;
+  rce?: string;
+  php?: string;
+  protocol?: string;
+  session?: string;
+}
+
 export interface BlockSummary {
   schema?: string;
   event: string;
@@ -42,6 +60,8 @@ export interface BlockSummary {
   requestId: string;
   matches: string;
   matchesTruncated: string;
+  scores?: AnomalyScores;
+  families?: AttackFamilies;
   rules: RuleHit[];
 }
 
@@ -86,10 +106,14 @@ interface RawPart {
   request_id?: string;
   matches?: string;
   matches_truncated?: string;
+  scores?: AnomalyScores;
+  families?: AttackFamilies;
   rules?: RuleHit[];
 }
 
 const TIMESTAMP = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/;
+const ZAP_TS = /"ts"\s*:\s*(\d+(?:\.\d+)?)/;
+const PERCENT_ENCODED = /%[0-9A-Fa-f]{2}/;
 
 /** Composer 0.18 writes each SecAuditLogType envoy record as `waf-audit {json}`. */
 const WAF_AUDIT_LINE = /\bwaf-audit\s+\{/;
@@ -98,11 +122,28 @@ export function queryUnescape(value: string): string {
   return decodeURIComponent(value.replace(/\+/g, ' '));
 }
 
+/** Decode a SecLang t:urlEncode field. Leave the original text if it is not encoded. */
+export function decodeLogField(value: string): string {
+  if (!value || !PERCENT_ENCODED.test(value)) {
+    return value;
+  }
+  try {
+    return queryUnescape(value);
+  } catch {
+    return value;
+  }
+}
+
 export function decodeMatches(encoded: string): RuleHit[] {
   if (!encoded || encoded === '.') {
     return [];
   }
-  const raw = queryUnescape(encoded).replace(/^\./, '');
+  let raw: string;
+  try {
+    raw = queryUnescape(encoded).replace(/^\./, '');
+  } catch {
+    return [];
+  }
   if (!raw) {
     return [];
   }
@@ -180,6 +221,12 @@ export function joinParts(parts: RawPart[]): BlockSummary {
     summary.threshold = part.threshold || summary.threshold;
     summary.paranoia = part.paranoia || summary.paranoia;
     summary.matchesTruncated = part.matches_truncated || summary.matchesTruncated;
+    if (part.scores) {
+      summary.scores = part.scores;
+    }
+    if (part.families) {
+      summary.families = part.families;
+    }
     summary.policy += part.policy ?? '';
     summary.route += part.route ?? '';
     summary.host += part.host ?? '';
@@ -195,6 +242,11 @@ export function joinParts(parts: RawPart[]): BlockSummary {
   if (!summary.schema) {
     summary.schema = 'v2';
   }
+  summary.host = decodeLogField(summary.host);
+  summary.method = decodeLogField(summary.method);
+  summary.path = decodeLogField(summary.path);
+  summary.clientIp = decodeLogField(summary.clientIp);
+  summary.requestId = decodeLogField(summary.requestId);
   if (summary.rules.length === 0 && summary.matches) {
     summary.rules = decodeMatches(summary.matches);
   }
@@ -213,10 +265,27 @@ const ENVELOPE_FIELDS = ['msg', 'message', 'log'] as const;
 const MAX_UNWRAP_DEPTH = 6;
 
 export function extractJsonObjects(line: string): { timestamp?: string; value: RawPart }[] {
-  const timestamp = line.match(TIMESTAMP)?.[1];
+  const timestamp = lineTimestamp(line);
   const found: { timestamp?: string; value: RawPart }[] = [];
   collectJsonObjects(line, timestamp, found, 0);
   return dedupeJsonObjects(found);
+}
+
+/** Kubernetes prefixes RFC3339. Composer Zap lines only have a unix `ts`. */
+export function lineTimestamp(line: string): string | undefined {
+  const iso = line.match(TIMESTAMP)?.[1];
+  if (iso) {
+    return iso;
+  }
+  const zap = line.match(ZAP_TS)?.[1];
+  if (!zap) {
+    return undefined;
+  }
+  const millis = Number(zap) * 1000;
+  if (!Number.isFinite(millis)) {
+    return undefined;
+  }
+  return new Date(millis).toISOString();
 }
 
 /**
@@ -385,9 +454,13 @@ export function isWafAuditLine(line: string): boolean {
   return false;
 }
 
-/** Block summaries and waf-audit records. Other Envoy lines are noise. */
+/** Block summaries, schema v2 diagnostic parts, and waf-audit records. Other Envoy lines are noise. */
 export function isKubeWafLogLine(line: string): boolean {
-  return line.includes('kubewaf.') || isWafAuditLine(line);
+  return line.includes('kubewaf.') || isSchemaV2PartLine(line) || isWafAuditLine(line);
+}
+
+function isSchemaV2PartLine(line: string): boolean {
+  return /schema/.test(line) && /9801(?:0[0-9]|[1-6][0-9])/.test(line);
 }
 
 /**
@@ -470,9 +543,8 @@ export function matchesScope(
   summary: BlockSummary,
   scope: { policyRef: string; routes: string[]; gateways: string[] }
 ): boolean {
-  const policyName = scope.policyRef.slice(scope.policyRef.indexOf('/') + 1);
   if (summary.policy) {
-    return summary.policy === scope.policyRef || summary.policy === policyName;
+    return policyAliases(scope.policyRef).includes(summary.policy);
   }
   if (!summary.route) {
     return true;
@@ -481,6 +553,25 @@ export function matchesScope(
     scope.routes.some(route => summary.route.includes(route)) ||
     scope.gateways.some(gateway => summary.route.includes(gateway))
   );
+}
+
+/**
+ * Data-plane summaries use the compiler identity namespace/p-<WAFPolicy name>.
+ * Older lines used the WAFPolicy name itself.
+ */
+export function policyAliases(policyRef: string): string[] {
+  const { namespace, name } = policyParts(policyRef);
+  if (!name) {
+    return policyRef ? [policyRef] : [];
+  }
+  const objectName = `p-${name}`;
+  const aliases = [name, objectName];
+  if (namespace) {
+    aliases.push(`${namespace}/${name}`, `${namespace}/${objectName}`);
+  } else {
+    aliases.push(policyRef);
+  }
+  return aliases;
 }
 
 export function policyParts(policy: string): { namespace: string; name: string } {
