@@ -28,10 +28,12 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TablePagination,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +55,16 @@ import {
 } from '../logic/logfetch';
 
 const PAGE_SIZE = 10;
+
+const WRAP_CELL = {
+  whiteSpace: 'normal',
+  wordBreak: 'normal',
+  overflowWrap: 'normal',
+} as const;
+
+const NOWRAP_CELL = {
+  whiteSpace: 'nowrap',
+} as const;
 
 interface PodView {
   name: string;
@@ -376,81 +388,109 @@ export function LogPanel({
           </Select>
         </FormControl>
       </Box>
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>Time</TableCell>
-            <TableCell>Pod</TableCell>
-            <TableCell>Action</TableCell>
-            <TableCell>Rule</TableCell>
-            <TableCell>Severity</TableCell>
-            <TableCell>Message</TableCell>
-            <TableCell>Method</TableCell>
-            <TableCell>URI</TableCell>
-            <TableCell>Variable</TableCell>
-            <TableCell>Client</TableCell>
-            <TableCell />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {pageRows.length === 0 && (
+      <TableContainer sx={{ width: '100%' }}>
+        <Table
+          size="small"
+          sx={{
+            width: '100%',
+            '& .MuiTableCell-root': { px: 1, py: 0.75 },
+          }}
+        >
+          <TableHead>
             <TableRow>
-              <TableCell colSpan={11}>No kubeWAF block or detect lines in this tail.</TableCell>
+              <TableCell>Time</TableCell>
+              <TableCell>Action</TableCell>
+              <TableCell>Rule</TableCell>
+              <TableCell>Severity</TableCell>
+              <TableCell>Message</TableCell>
+              <TableCell>Method</TableCell>
+              <TableCell>URI</TableCell>
+              <TableCell>Variable</TableCell>
+              <TableCell>Client</TableCell>
+              <TableCell>Pod</TableCell>
+              <TableCell />
             </TableRow>
-          )}
-          {pageRows.map(row => (
-            <Fragment key={row.key}>
-              <TableRow
-                hover
-                onClick={() => setExpanded(value => (value === row.key ? '' : row.key))}
-              >
-                <TableCell>{row.timestamp || ''}</TableCell>
-                <TableCell>{row.pod}</TableCell>
-                <TableCell>
-                  <ActionChip event={row.event} action={row.action} />
-                </TableCell>
-                <TableCell>{row.ruleId}</TableCell>
-                <TableCell>{row.severity}</TableCell>
-                <TableCell>{row.message}</TableCell>
-                <TableCell>{row.method}</TableCell>
-                <TableCell>{[row.host, row.uri].filter(Boolean).join(' ')}</TableCell>
-                <TableCell>{row.variable}</TableCell>
-                <TableCell>{row.clientIp}</TableCell>
-                <TableCell>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={!row.ruleId}
-                    onClick={event => {
-                      event.stopPropagation();
-                      onCreateExclusion(row);
-                    }}
-                  >
-                    Create exclusion
-                  </Button>
-                </TableCell>
+          </TableHead>
+          <TableBody>
+            {pageRows.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={11}>No kubeWAF block or detect lines in this tail.</TableCell>
               </TableRow>
-              {expanded === row.key && (
-                <TableRow key={`${row.key}-json`}>
-                  <TableCell colSpan={11}>
-                    <Box
-                      component="pre"
-                      sx={{
-                        m: 0,
-                        fontFamily: 'monospace',
-                        fontSize: '0.8rem',
-                        whiteSpace: 'pre-wrap',
+            )}
+            {pageRows.map(row => (
+              <Fragment key={row.key}>
+                <TableRow
+                  hover
+                  onClick={() => setExpanded(value => (value === row.key ? '' : row.key))}
+                >
+                  <TableCell sx={NOWRAP_CELL}>{row.timestamp || ''}</TableCell>
+                  <TableCell>
+                    <ActionChip event={row.event} action={row.action} />
+                  </TableCell>
+                  <TableCell sx={NOWRAP_CELL}>{row.ruleId}</TableCell>
+                  <TableCell sx={NOWRAP_CELL}>{row.severity}</TableCell>
+                  <TableCell sx={{ ...WRAP_CELL, minWidth: 220, width: '26%' }}>
+                    {row.message || '—'}
+                  </TableCell>
+                  <TableCell sx={NOWRAP_CELL}>{row.method}</TableCell>
+                  <TableCell sx={{ ...WRAP_CELL, minWidth: 172 }}>
+                    {row.host ? <Box sx={NOWRAP_CELL}>{row.host}</Box> : null}
+                    {row.uri ? <Box sx={NOWRAP_CELL}>{row.uri}</Box> : null}
+                  </TableCell>
+                  <TableCell sx={{ ...WRAP_CELL, minWidth: 140 }}>
+                    <BreakText text={row.variable} seps=":_" />
+                  </TableCell>
+                  <TableCell sx={NOWRAP_CELL}>{row.clientIp}</TableCell>
+                  <TableCell sx={NOWRAP_CELL}>
+                    <Tooltip title={row.pod}>
+                      <Box
+                        sx={{
+                          maxWidth: 188,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {podShortName(row.pod)}
+                      </Box>
+                    </Tooltip>
+                  </TableCell>
+                  <TableCell sx={{ ...NOWRAP_CELL, width: 148 }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={!row.ruleId}
+                      onClick={event => {
+                        event.stopPropagation();
+                        onCreateExclusion(row);
                       }}
                     >
-                      {JSON.stringify(row.summary, null, 2)}
-                    </Box>
+                      Create exclusion
+                    </Button>
                   </TableCell>
                 </TableRow>
-              )}
-            </Fragment>
-          ))}
-        </TableBody>
-      </Table>
+                {expanded === row.key && (
+                  <TableRow key={`${row.key}-json`}>
+                    <TableCell colSpan={11}>
+                      <Box
+                        component="pre"
+                        sx={{
+                          m: 0,
+                          fontFamily: 'monospace',
+                          fontSize: '0.8rem',
+                          whiteSpace: 'pre-wrap',
+                        }}
+                      >
+                        {JSON.stringify(row.summary, null, 2)}
+                      </Box>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
       <TablePagination
         component="div"
         count={filtered.length}
@@ -501,6 +541,28 @@ export function LogPanel({
         </AccordionDetails>
       </Accordion>
     </SectionBox>
+  );
+}
+
+function podShortName(pod: string): string {
+  const slash = pod.lastIndexOf('/');
+  return slash >= 0 ? pod.slice(slash + 1) : pod;
+}
+
+function BreakText({ text, seps }: { text: string; seps: string }) {
+  if (!text) {
+    return null;
+  }
+  const parts = text.split(new RegExp(`([${seps.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}])`));
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={`${part}-${index}`}>
+          {part}
+          {part.length === 1 && seps.includes(part) ? <wbr /> : null}
+        </Fragment>
+      ))}
+    </>
   );
 }
 

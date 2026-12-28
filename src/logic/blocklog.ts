@@ -8,11 +8,16 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
+import { crsRuleMessage } from './crsMessages';
+
 /**
  * Parser for the JSON block summary kubeWAF logs from the data plane.
  * Schema v2 is one or more JSON objects. Coraza keeps 280 bytes of msg, so
  * a block is often several objects that share a part number. internal/blocklog.Join
  * concatenates those parts. matches is a url-encoded list of id/severity:variable records.
+ * kubeWAF appends to matches with SecRuleUpdateActionById, so a chain starter
+ * can appear even when the rest of the chain never fired. Coraza warning lines
+ * for the same request identify the rules that actually logged.
  */
 
 export interface RuleHit {
@@ -463,10 +468,27 @@ function isSchemaV2PartLine(line: string): boolean {
   return /schema/.test(line) && /9801(?:0[0-9]|[1-6][0-9])/.test(line);
 }
 
+const CORAZA_RULE_ID = /\[id "(\d+)"\]/;
+const CORAZA_RULE_MSG = /\[msg "((?:\\.|[^"\\])*)"\]/;
+const CORAZA_UNIQUE_ID = /\[unique_id "([^"]+)"\]/;
+const CORAZA_SEVERITY = /\[severity "([^"]+)"\]/;
+/** kubeWAF schema v2 diagnostic parts use ids 980100–980162. */
+const KUBEWAF_DIAGNOSTIC_ID = /^9801\d{2}$/;
+/** CRS anomaly evaluation rules decide the block. They are not detection hits. */
+const ANOMALY_EVAL_IDS = new Set(['949110', '959100']);
+
+export interface CorazaRuleHit {
+  id: string;
+  message: string;
+  severity?: string;
+}
+
 /**
  * Group a pod log into block summaries. A core line starts a block.
  * Following part fragments belong to it until the next core line.
  * waf-audit records are skipped so they cannot start or extend a block.
+ * Schema v2 matches have no msg. Coraza warning lines for the same request
+ * identify rules that actually logged and supply their message text.
  */
 export function parseLogText(text: string): ParsedBlock[] {
   const lines = text.split(/\r?\n/);
@@ -490,10 +512,190 @@ export function parseLogText(text: string): ParsedBlock[] {
       }
     }
   }
-  return blocks.map(block => ({
+  const parsed = blocks.map(block => ({
     timestamp: block.timestamp,
     summary: joinParts(block.parts),
   }));
+  applyCorazaHits(parsed, parseCorazaRuleHits(text));
+  return parsed;
+}
+
+/**
+ * Coraza error-log hits keyed by unique_id.
+ * kubeWAF diagnostic lines whose [msg] is the JSON summary are skipped.
+ */
+export function parseCorazaRuleHits(text: string): Map<string, CorazaRuleHit[]> {
+  const byRequest = new Map<string, CorazaRuleHit[]>();
+  const seen = new Map<string, Set<string>>();
+  for (const line of text.split(/\r?\n/)) {
+    for (const coraza of collectCorazaTexts(line)) {
+      const ruleId = coraza.match(CORAZA_RULE_ID)?.[1];
+      const uniqueId = coraza.match(CORAZA_UNIQUE_ID)?.[1];
+      const rawMsg = coraza.match(CORAZA_RULE_MSG)?.[1];
+      if (!ruleId || !uniqueId || rawMsg === undefined || KUBEWAF_DIAGNOSTIC_ID.test(ruleId)) {
+        continue;
+      }
+      const message = unescapeCorazaQuoted(rawMsg).trim();
+      if (!message || message.startsWith('{')) {
+        continue;
+      }
+      let ids = seen.get(uniqueId);
+      if (!ids) {
+        ids = new Set();
+        seen.set(uniqueId, ids);
+      }
+      if (ids.has(ruleId)) {
+        continue;
+      }
+      ids.add(ruleId);
+      const hit: CorazaRuleHit = { id: ruleId, message };
+      const severity = coraza.match(CORAZA_SEVERITY)?.[1];
+      if (severity && severity !== 'unknown') {
+        hit.severity = severity;
+      }
+      const list = byRequest.get(uniqueId) ?? [];
+      list.push(hit);
+      byRequest.set(uniqueId, list);
+    }
+  }
+  return byRequest;
+}
+
+/**
+ * Coraza error-log messages keyed by unique_id then rule id.
+ * kubeWAF diagnostic lines whose [msg] is the JSON summary are skipped.
+ */
+export function parseCorazaRuleMessages(text: string): Map<string, Map<string, string>> {
+  const byRequest = new Map<string, Map<string, string>>();
+  for (const [requestId, hits] of parseCorazaRuleHits(text)) {
+    const byRule = new Map<string, string>();
+    for (const hit of hits) {
+      byRule.set(hit.id, hit.message);
+    }
+    byRequest.set(requestId, byRule);
+  }
+  return byRequest;
+}
+
+function applyCorazaHits(blocks: ParsedBlock[], hitsByRequest: Map<string, CorazaRuleHit[]>): void {
+  for (const block of blocks) {
+    const hits = (hitsByRequest.get(block.summary.requestId) ?? []).filter(
+      hit => !ANOMALY_EVAL_IDS.has(hit.id)
+    );
+    if (hits.length > 0 && block.summary.schema !== 'v1') {
+      block.summary.rules = firedRules(block.summary.rules, hits);
+      continue;
+    }
+    fillRuleMessages(block.summary.rules, hits);
+  }
+}
+
+/**
+ * Schema v2 matches can include chain starters that never completed.
+ * When Coraza logged the rules that fired, keep those ids and drop the rest.
+ */
+function firedRules(matches: RuleHit[], hits: CorazaRuleHit[]): RuleHit[] {
+  const byId = new Map(hits.map(hit => [hit.id, hit]));
+  const kept: RuleHit[] = [];
+  const seen = new Set<string>();
+  for (const rule of matches) {
+    const hit = byId.get(rule.id);
+    if (!hit) {
+      continue;
+    }
+    kept.push(withRuleMessage(rule, hit));
+    seen.add(rule.id);
+  }
+  for (const hit of hits) {
+    if (seen.has(hit.id)) {
+      continue;
+    }
+    kept.push(
+      withRuleMessage(
+        {
+          id: hit.id,
+          severity: hit.severity,
+        },
+        hit
+      )
+    );
+    seen.add(hit.id);
+  }
+  return kept;
+}
+
+function fillRuleMessages(rules: RuleHit[], hits: CorazaRuleHit[]): void {
+  const byId = new Map(hits.map(hit => [hit.id, hit]));
+  for (const rule of rules) {
+    const filled = withRuleMessage(rule, byId.get(rule.id));
+    rule.msg = filled.msg;
+    if (!rule.severity && filled.severity) {
+      rule.severity = filled.severity;
+    }
+  }
+}
+
+function withRuleMessage(rule: RuleHit, hit?: CorazaRuleHit): RuleHit {
+  const message = rule.msg?.trim() || hit?.message || crsRuleMessage(rule.id);
+  const next: RuleHit = { ...rule };
+  if (message) {
+    next.msg = message;
+  }
+  if (!next.severity && hit?.severity) {
+    next.severity = hit.severity;
+  }
+  return next;
+}
+
+function collectCorazaTexts(line: string): string[] {
+  const texts: string[] = [];
+  const seen = new Set<string>();
+  const visit = (value: string, depth: number) => {
+    if (!value || depth > MAX_UNWRAP_DEPTH || seen.has(value)) {
+      return;
+    }
+    seen.add(value);
+    if (value.includes('Coraza:')) {
+      texts.push(value);
+    }
+    let index = 0;
+    while (index < value.length) {
+      const start = value.indexOf('{', index);
+      if (start < 0) {
+        break;
+      }
+      const end = jsonEnd(value, start);
+      if (end < 0) {
+        break;
+      }
+      try {
+        const parsed = JSON.parse(value.slice(start, end)) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object') {
+          for (const field of ENVELOPE_FIELDS) {
+            const inner = parsed[field];
+            if (typeof inner === 'string') {
+              visit(inner, depth + 1);
+            }
+          }
+        }
+      } catch {
+        // Not a JSON object. Keep scanning.
+      }
+      index = Math.max(end, start + 1);
+    }
+    if (looksEscapedJson(value)) {
+      const unescaped = unescapeJsonEscapes(value);
+      if (unescaped !== value) {
+        visit(unescaped, depth + 1);
+      }
+    }
+  };
+  visit(line, 0);
+  return texts;
+}
+
+function unescapeCorazaQuoted(value: string): string {
+  return value.replace(/\\(["\\])/g, '$1');
 }
 
 export function logRows(blocks: ParsedBlock[]): LogRow[] {
@@ -508,7 +710,7 @@ export function logRows(blocks: ParsedBlock[]): LogRow[] {
         key: `${summary.requestId || blockIndex}:${ruleId}:${variable}:${ruleIndex}`,
         timestamp: block.timestamp,
         ruleId,
-        message: ruleMessage(rule, summary),
+        message: ruleMessage(rule),
         method: summary.method,
         uri: summary.path,
         variable,
@@ -526,17 +728,8 @@ export function logRows(blocks: ParsedBlock[]): LogRow[] {
   return rows;
 }
 
-function ruleMessage(rule: RuleHit | undefined, summary: BlockSummary): string {
-  if (rule?.msg) {
-    return rule.msg;
-  }
-  if (rule?.severity) {
-    return rule.severity;
-  }
-  if (summary.event) {
-    return summary.event;
-  }
-  return '';
+function ruleMessage(rule: RuleHit | undefined): string {
+  return rule?.msg?.trim() ?? '';
 }
 
 export function matchesScope(
