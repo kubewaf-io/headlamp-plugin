@@ -71,6 +71,7 @@ export function LogPanel({
   targetRefs,
   proxyNamespace,
   proxyName,
+  gatewayName,
   onCreateExclusion,
 }: {
   policyNamespace: string;
@@ -78,6 +79,7 @@ export function LogPanel({
   targetRefs: unknown;
   proxyNamespace?: string;
   proxyName?: string;
+  gatewayName?: string;
   onCreateExclusion: (row: LogRow) => void;
 }) {
   const [pods, podError] = K8s.ResourceClasses.Pod.useList();
@@ -118,8 +120,12 @@ export function LogPanel({
     [gateways, policyNamespace, routes, targetRefs]
   );
   const selected = useMemo(
-    () => selectProxyPods(podViews, discovery, proxyNamespace, proxyName),
-    [discovery, podViews, proxyName, proxyNamespace]
+    () =>
+      selectProxyPods(podViews, discovery, proxyNamespace, proxyName, {
+        policyNamespace,
+        gatewayName,
+      }),
+    [discovery, gatewayName, podViews, policyNamespace, proxyName, proxyNamespace]
   );
   const visiblePods = podFilter
     ? selected.pods.filter(pod => `${pod.namespace}/${pod.name}` === podFilter)

@@ -200,7 +200,8 @@ export function selectProxyPods<T extends PodIdentity>(
   pods: T[],
   scope: Discovery,
   proxyNamespace?: string,
-  proxyName?: string
+  proxyName?: string,
+  hints?: { policyNamespace?: string; gatewayName?: string }
 ): { pods: T[]; notes: string[] } {
   const notes = [...scope.notes];
   const labeled = pods.filter(
@@ -210,16 +211,42 @@ export function selectProxyPods<T extends PodIdentity>(
     proxyName && proxyNamespace
       ? pods.filter(pod => pod.name === proxyName && pod.namespace === proxyNamespace)
       : [];
+  const gatewayNamed =
+    labeled.length === 0 && named.length === 0 && hints?.gatewayName
+      ? pods.filter(pod => ownsNamedGateway(pod, hints.gatewayName || '', hints.policyNamespace))
+      : [];
   const fallback =
-    labeled.length === 0 && named.length === 0 && proxyNamespace
+    labeled.length === 0 && named.length === 0 && gatewayNamed.length === 0 && proxyNamespace
       ? pods.filter(pod => pod.namespace === proxyNamespace && isEnvoyPod(pod))
       : [];
-  if (labeled.length === 0 && named.length === 0 && fallback.length > 0) {
-    notes.push(
-      `No pod is labeled for the discovered Gateway. Showing envoy pods in ${proxyNamespace}.`
-    );
+  const policyNamespaceFallback =
+    labeled.length === 0 &&
+    named.length === 0 &&
+    gatewayNamed.length === 0 &&
+    fallback.length === 0 &&
+    hints?.policyNamespace
+      ? pods.filter(pod => pod.namespace === hints.policyNamespace && isEnvoyPod(pod))
+      : [];
+  if (
+    labeled.length === 0 &&
+    named.length === 0 &&
+    (gatewayNamed.length > 0 || fallback.length > 0 || policyNamespaceFallback.length > 0)
+  ) {
+    const where =
+      gatewayNamed.length > 0
+        ? `Gateway ${hints?.gatewayName}`
+        : fallback.length > 0
+        ? proxyNamespace
+        : hints?.policyNamespace;
+    notes.push(`No pod is labeled for the discovered Gateway. Showing envoy pods in ${where}.`);
   }
-  if (labeled.length === 0 && named.length === 0 && fallback.length === 0) {
+  if (
+    labeled.length === 0 &&
+    named.length === 0 &&
+    gatewayNamed.length === 0 &&
+    fallback.length === 0 &&
+    policyNamespaceFallback.length === 0
+  ) {
     const looked = [
       ...scope.gateways.map(gateway => `${gateway.namespace}/${gateway.name}`),
       ...scope.gatewayClasses.map(name => `class ${name}`),
@@ -233,7 +260,13 @@ export function selectProxyPods<T extends PodIdentity>(
     );
   }
   const chosen = new Map<string, T>();
-  for (const pod of [...labeled, ...named, ...fallback]) {
+  for (const pod of [
+    ...labeled,
+    ...named,
+    ...gatewayNamed,
+    ...fallback,
+    ...policyNamespaceFallback,
+  ]) {
     chosen.set(`${pod.namespace}/${pod.name}`, pod);
   }
   const selected = [...chosen.values()].sort(
@@ -276,6 +309,21 @@ function ownsGateway(pod: PodIdentity, gateways: GatewayScope[]): boolean {
   return gateways.some(
     gateway => gateway.name === name && (!namespace || namespace === gateway.namespace)
   );
+}
+
+function ownsNamedGateway(
+  pod: PodIdentity,
+  gatewayName: string,
+  gatewayNamespace?: string
+): boolean {
+  if (!gatewayName || !isEnvoyPod(pod)) {
+    return false;
+  }
+  if (pod.labels[OWNING_GATEWAY] !== gatewayName) {
+    return false;
+  }
+  const namespace = pod.labels[OWNING_GATEWAY_NAMESPACE];
+  return !gatewayNamespace || !namespace || namespace === gatewayNamespace;
 }
 
 function ownsClass(pod: PodIdentity, classes: string[]): boolean {

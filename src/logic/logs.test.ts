@@ -85,6 +85,38 @@ describe('proxy discovery', () => {
     expect(pods.pods.map(pod => pod.name)).toEqual(['proxy-1']);
     expect(pods.notes.join(' ')).toContain('buttah-system');
   });
+
+  it('falls back to Gateway-labeled envoy pods when the HTTPRoute is missing', () => {
+    const scope = discoverScope('shop', [{ kind: 'HTTPRoute', name: 'api' }], [], []);
+    const pods = selectProxyPods(
+      [
+        {
+          name: 'edge-a',
+          namespace: 'shop',
+          labels: {
+            'app.kubernetes.io/name': 'envoy',
+            'gateway.envoyproxy.io/owning-gateway-name': 'edge',
+            'gateway.envoyproxy.io/owning-gateway-namespace': 'shop',
+          },
+        },
+        {
+          name: 'other',
+          namespace: 'other',
+          labels: {
+            'app.kubernetes.io/name': 'envoy',
+            'gateway.envoyproxy.io/owning-gateway-name': 'elsewhere',
+            'gateway.envoyproxy.io/owning-gateway-namespace': 'other',
+          },
+        },
+      ],
+      scope,
+      'proxy-system',
+      'edge-proxy',
+      { policyNamespace: 'shop', gatewayName: 'edge' }
+    );
+    expect(pods.pods.map(pod => pod.name)).toEqual(['edge-a']);
+    expect(envoyContainer(['shutdown-manager', 'envoy'])).toBe('envoy');
+  });
 });
 
 describe('log polling', () => {

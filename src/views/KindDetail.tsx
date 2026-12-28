@@ -238,6 +238,7 @@ export function KindDetail({
           targetRefs={spec.targetRefs}
           proxyNamespace={asString(status.envoyProxyNamespace)}
           proxyName={asString(status.envoyProxyName)}
+          gatewayName={asString(status.gatewayName)}
           onCreateExclusion={setLogRow}
         />
       )}

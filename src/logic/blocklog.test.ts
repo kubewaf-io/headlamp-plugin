@@ -12,6 +12,7 @@ import {
   extractJsonObjects,
   isKubeWafLogLine,
   isWafAuditLine,
+  lineTimestamp,
   logRows,
   matchesScope,
   parseLogText,
@@ -39,6 +40,17 @@ interface BlockFields {
   request_id?: string;
   matches?: string;
   matches_truncated?: string;
+  scores?: { pl1?: string; pl2?: string; pl3?: string; pl4?: string };
+  families?: {
+    sqli?: string;
+    xss?: string;
+    rfi?: string;
+    lfi?: string;
+    rce?: string;
+    php?: string;
+    protocol?: string;
+    session?: string;
+  };
   rules?: { id: string; msg?: string; variable?: string; severity?: string }[];
 }
 
@@ -342,5 +354,135 @@ describe('matchesScope', () => {
         gateways: ['shop/edge'],
       })
     ).toBe(false);
+  });
+
+  it('keeps a row whose log policy uses the compiler p- object name', () => {
+    const prefixed = parseLogText(
+      `${TIMESTAMP} ${JSON.stringify(coreBlock({ policy: 'shop/p-storefront' }))}`
+    )[0].summary;
+    expect(
+      matchesScope(prefixed, {
+        policyRef: 'shop/storefront',
+        routes: ['shop/checkout'],
+        gateways: ['shop/edge'],
+      })
+    ).toBe(true);
+    expect(
+      matchesScope(prefixed, {
+        policyRef: 'shop/other',
+        routes: ['shop/HTTPRoute/api'],
+        gateways: ['shop/edge'],
+      })
+    ).toBe(false);
+  });
+});
+
+describe('schema v2 request fields', () => {
+  it('joins Zap parts, decodes url-encoded request fields, and keeps scores', () => {
+    const core = zapEnvelope(
+      corazaWarning({
+        schema: 'v2',
+        part: 980100,
+        event: 'kubewaf.block',
+        action: 'deny',
+        policy_kind: 'WAFPolicy',
+        score: '43',
+        threshold: '10',
+        paranoia: '4',
+        matches_truncated: '0',
+      }),
+      ''
+    ).trim();
+    const scores = zapEnvelope(
+      corazaWarning(
+        {
+          schema: 'v2',
+          part: 980120,
+          scores: { pl1: '0', pl2: '14', pl3: '8', pl4: '21' },
+        },
+        '980120'
+      ),
+      ''
+    ).trim();
+    const families = zapEnvelope(
+      corazaWarning(
+        {
+          schema: 'v2',
+          part: 980121,
+          families: {
+            sqli: '14',
+            xss: '0',
+            rfi: '0',
+            lfi: '0',
+            rce: '0',
+            php: '0',
+            protocol: '0',
+            session: '0',
+          },
+        },
+        '980121'
+      ),
+      ''
+    ).trim();
+    const policy = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980122, policy: 'shop/p-storefront' }, '980122'),
+      ''
+    ).trim();
+    const route = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980123, route: 'shop/HTTPRoute/api' }, '980123'),
+      ''
+    ).trim();
+    const host = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980124, host: 'api%2eexample%2ecom' }, '980124'),
+      ''
+    ).trim();
+    const method = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980128, method: 'GET' }, '980128'),
+      ''
+    ).trim();
+    const path = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980132, path: '%2fapi%2ftest' }, '980132'),
+      ''
+    ).trim();
+    const client = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980136, client_ip: '198%2e51%2e100%2e10' }, '980136'),
+      ''
+    ).trim();
+    const requestId = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980140, request_id: 'req%2dsynth%2d1' }, '980140'),
+      ''
+    ).trim();
+    const matches = zapEnvelope(
+      corazaWarning({ schema: 'v2', part: 980144, matches: MATCHES }, '980144'),
+      ''
+    ).trim();
+
+    const parsed = parseLogText(
+      [core, scores, families, policy, route, host, method, path, client, requestId, matches].join(
+        '\n'
+      )
+    );
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].timestamp).toBe(new Date(1765400000.1 * 1000).toISOString());
+    expect(parsed[0].summary).toMatchObject({
+      schema: 'v2',
+      event: 'kubewaf.block',
+      action: 'deny',
+      policy: 'shop/p-storefront',
+      route: 'shop/HTTPRoute/api',
+      host: 'api.example.com',
+      method: 'GET',
+      path: '/api/test',
+      clientIp: '198.51.100.10',
+      score: '43',
+      threshold: '10',
+      paranoia: '4',
+      requestId: 'req-synth-1',
+      scores: { pl1: '0', pl2: '14', pl3: '8', pl4: '21' },
+      families: { sqli: '14', xss: '0', protocol: '0' },
+    });
+    expect(parsed[0].summary.rules[0].id).toBe('921230');
+    expect(isKubeWafLogLine(scores)).toBe(true);
+    expect(lineTimestamp(core)).toBe(new Date(1765400000.1 * 1000).toISOString());
   });
 });
