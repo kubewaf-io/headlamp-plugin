@@ -502,7 +502,7 @@ describe('rule messages', () => {
     );
   }
 
-  it('decodes schema v2 match ids, severity, and variables without inventing a message', () => {
+  it('decodes schema v2 match ids, severity, and variables and fills CRS messages as a fallback', () => {
     expect(decodeMatches(MATCHES_NO_MSG)).toEqual([
       { id: '921230', severity: 'warning', variable: 'REQUEST_HEADERS:range' },
       { id: '920170', severity: 'critical', variable: 'REQUEST_METHOD' },
@@ -516,41 +516,54 @@ describe('rule messages', () => {
       ruleId: '921230',
       severity: 'warning',
       variable: 'REQUEST_HEADERS:range',
-      message: '',
+      message: 'HTTP Range Header detected',
     });
     expect(rows[1]).toMatchObject({
       ruleId: '920170',
       severity: 'critical',
       variable: 'REQUEST_METHOD',
-      message: '',
+      message: 'GET or HEAD Request with Body Content',
     });
     expect(rows[0].message).not.toBe(rows[0].severity);
   });
 
-  it('fills Message from a Coraza warning for the same request and rule id', () => {
+  it('keeps only rules that logged a Coraza warning for the same request', () => {
     const warning = zapEnvelope(
-      crsWarning('921230', 'Request header restricted by policy', 'req-synth-1')
+      crsWarning('921230', 'HTTP Range Header detected', 'req-synth-1')
     );
     const block = zapEnvelope(corazaWarning(coreBlock({ matches: MATCHES_NO_MSG })));
     const parsed = parseLogText(`${warning}\n${block}`);
     const rows = logRows(parsed);
+    expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       ruleId: '921230',
-      message: 'Request header restricted by policy',
-    });
-    expect(rows[1]).toMatchObject({
-      ruleId: '920170',
-      message: '',
+      variable: 'REQUEST_HEADERS:range',
+      message: 'HTTP Range Header detected',
     });
   });
 
   it('does not use a Coraza warning from a different request id', () => {
     const warning = zapEnvelope(
-      crsWarning('921230', 'Request header restricted by policy', 'req-other')
+      crsWarning('921230', 'HTTP Range Header detected', 'req-other')
     );
     const block = `${TIMESTAMP} ${JSON.stringify(coreBlock({ matches: MATCHES_NO_MSG }))}`;
     const rows = logRows(parseLogText(`${warning}\n${block}`));
-    expect(rows[0].message).toBe('');
+    expect(rows.map(row => row.ruleId)).toEqual(['921230', '920170']);
+    expect(rows[0].message).toBe('HTTP Range Header detected');
+  });
+
+  it('adds a fired Coraza rule that is missing from the matches list', () => {
+    const warning = zapEnvelope(
+      crsWarning('942120', 'SQL Injection Attack: SQL Operator Detected', 'req-synth-1')
+    );
+    const block = `${TIMESTAMP} ${JSON.stringify(coreBlock({ matches: MATCHES_NO_MSG }))}`;
+    const rows = logRows(parseLogText(`${warning}\n${block}`));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ruleId: '942120',
+      message: 'SQL Injection Attack: SQL Operator Detected',
+      severity: 'warning',
+    });
   });
 
   it('keeps a v1 rules array message and ignores kubeWAF diagnostic [msg] JSON', () => {
