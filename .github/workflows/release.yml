@@ -19,7 +19,7 @@ concurrency:
 jobs:
   check:
     name: Check and package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
@@ -59,7 +59,7 @@ jobs:
     name: Publish container image
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: check
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
@@ -104,7 +104,7 @@ jobs:
     # push, and a skipped needed job skips this job. Adding `if` would replace
     # that rule and could publish a release when the image job did not run.
     needs: [check, image]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
@@ -145,7 +145,7 @@ jobs:
   metadata:
     name: Publish Artifact Hub metadata
     needs: [check, release]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
