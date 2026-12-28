@@ -14,11 +14,14 @@
  * this catalog supplies the rule text for known CRS ids.
  */
 export const CRS_RULE_MESSAGES: Record<string, string> = {
-  '901001': 'CRS is deployed without configuration! Please copy the crs-setup.conf.example template to crs-setup.conf, and include the crs-setup.conf file in your webserver configuration before including the CRS rules. See the INSTALL file in the CRS directory for detailed instructions',
+  '901001':
+    'CRS is deployed without configuration! Please copy the crs-setup.conf.example template to crs-setup.conf, and include the crs-setup.conf file in your webserver configuration before including the CRS rules. See the INSTALL file in the CRS directory for detailed instructions',
   '901340': 'Enabling body inspection',
   '901350': 'Enabling forced body inspection for ASCII content',
-  '901450': 'Sampling: Disable the rule engine based on sampling_percentage %{TX.sampling_percentage} and random number %{TX.sampling_rnd100}',
-  '901500': 'Detection paranoia level configured is lower than the paranoia level itself. This is illegal. Blocking request. Aborting',
+  '901450':
+    'Sampling: Disable the rule engine based on sampling_percentage %{TX.sampling_percentage} and random number %{TX.sampling_rnd100}',
+  '901500':
+    'Detection paranoia level configured is lower than the paranoia level itself. This is illegal. Blocking request. Aborting',
   '911100': 'Method is not allowed by policy',
   '913100': 'Found User-Agent associated with security scanner',
   '920100': 'Invalid HTTP Request Line',
@@ -67,7 +70,8 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '920460': 'Abnormal character escapes in request',
   '920470': 'Illegal Content-Type header',
   '920480': 'Request content type charset is not allowed by policy',
-  '920490': 'Request header x-up-devcap-post-charset detected in combination with prefix \'UP\' to User-Agent',
+  '920490':
+    "Request header x-up-devcap-post-charset detected in combination with prefix 'UP' to User-Agent",
   '920500': 'Attempt to access a backup or working file',
   '920510': 'Invalid Cache-Control request header',
   '920520': 'Accept-Encoding header exceeded sensible length',
@@ -108,8 +112,10 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '930130': 'Restricted File Access Attempt',
   '930140': 'Restricted File Access Attempt: AI Coding Assistant Artifact',
   '931100': 'Possible Remote File Inclusion (RFI) Attack: URL Parameter using IP Address',
-  '931110': 'Possible Remote File Inclusion (RFI) Attack: Common RFI Vulnerable Parameter Name used w/URL Payload',
-  '931120': 'Possible Remote File Inclusion (RFI) Attack: URL Payload Used w/Trailing Question Mark Character (?)',
+  '931110':
+    'Possible Remote File Inclusion (RFI) Attack: Common RFI Vulnerable Parameter Name used w/URL Payload',
+  '931120':
+    'Possible Remote File Inclusion (RFI) Attack: URL Payload Used w/Trailing Question Mark Character (?)',
   '931130': 'Possible Remote File Inclusion (RFI) Attack: Off-Domain Reference/Link',
   '931131': 'Possible Remote File Inclusion (RFI) Attack',
   '932120': 'Remote Command Execution: Windows PowerShell Command Found',
@@ -137,7 +143,8 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '932236': 'Remote Command Execution: Unix Command Injection (command without evasion)',
   '932237': 'Remote Command Execution: Unix Shell Code Found in REQUEST_HEADERS',
   '932238': 'Remote Command Execution: Unix Shell Code Found in REQUEST_HEADERS',
-  '932239': 'Remote Command Execution: Unix Command Injection found in user-agent or referer header',
+  '932239':
+    'Remote Command Execution: Unix Command Injection found in user-agent or referer header',
   '932240': 'Remote Command Execution: Unix Command Injection evasion attempt detected',
   '932250': 'Remote Command Execution: Direct Unix Command Execution',
   '932260': 'Remote Command Execution: Direct Unix Command Execution',
@@ -182,7 +189,8 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '933220': 'PHP Injection Attack: PHP Session File Upload Attempt',
   '934100': 'Node.js Injection Attack 1/2',
   '934101': 'Node.js Injection Attack 2/2',
-  '934110': 'Possible Server Side Request Forgery (SSRF) Attack: Cloud provider metadata URL in Parameter',
+  '934110':
+    'Possible Server Side Request Forgery (SSRF) Attack: Cloud provider metadata URL in Parameter',
   '934120': 'Possible Server Side Request Forgery (SSRF) Attack: URL Parameter using IP Address',
   '934130': 'JavaScript Prototype Pollution',
   '934140': 'Perl Injection Attack',
@@ -190,7 +198,8 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '934160': 'Node.js DoS attack',
   '934170': 'PHP data scheme attack',
   '934180': 'SSTI Attack',
-  '934190': 'Possible Server Side Request Forgery (SSRF) Attack: Scheme-less localhost or internal hostname detected',
+  '934190':
+    'Possible Server Side Request Forgery (SSRF) Attack: Scheme-less localhost or internal hostname detected',
   '941100': 'XSS Attack Detected via libinjection',
   '941101': 'XSS Attack Detected via libinjection',
   '941110': 'XSS Filter - Category 1: Script Tag Vector',
@@ -239,14 +248,16 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '942190': 'Detects MSSQL code execution and information gathering attempts',
   '942200': 'Detects MySQL comment-/space-obfuscated injections and backtick termination',
   '942210': 'Detects chained SQL injection attempts 1/2',
-  '942220': 'Looking for integer overflow attacks, these are taken from skipfish, except 2.2.2250738585072011e-308 is the \\"magic number\\" crash',
+  '942220':
+    'Looking for integer overflow attacks, these are taken from skipfish, except 2.2.2250738585072011e-308 is the \\"magic number\\" crash',
   '942230': 'Detects conditional SQL injection attempts',
   '942240': 'Detects MySQL charset switch and MSSQL DoS attempts',
   '942250': 'Detects MATCH AGAINST, MERGE and EXECUTE IMMEDIATE injections',
   '942251': 'Detects HAVING injections',
   '942260': 'Detects basic SQL authentication bypass attempts 2/3',
   '942270': 'Looking for basic sql injection. Common attack string for mysql, oracle and others',
-  '942280': 'Detects Postgres pg_sleep injection, waitfor delay attacks and database shutdown attempts',
+  '942280':
+    'Detects Postgres pg_sleep injection, waitfor delay attacks and database shutdown attempts',
   '942290': 'Finds basic MongoDB SQL injection attempts',
   '942300': 'Detects MySQL comments, conditions and ch(a)r injections',
   '942310': 'Detects chained SQL injection attempts 2/2',
@@ -263,11 +274,16 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '942390': 'SQL Injection Attack',
   '942400': 'SQL Injection Attack',
   '942410': 'SQL Injection Attack',
-  '942420': 'Restricted SQL Character Anomaly Detection (cookies): # of special characters exceeded (8)',
-  '942421': 'Restricted SQL Character Anomaly Detection (cookies): # of special characters exceeded (3)',
-  '942430': 'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (12)',
-  '942431': 'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (6)',
-  '942432': 'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (2)',
+  '942420':
+    'Restricted SQL Character Anomaly Detection (cookies): # of special characters exceeded (8)',
+  '942421':
+    'Restricted SQL Character Anomaly Detection (cookies): # of special characters exceeded (3)',
+  '942430':
+    'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (12)',
+  '942431':
+    'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (6)',
+  '942432':
+    'Restricted SQL Character Anomaly Detection (args): # of special characters exceeded (2)',
   '942440': 'SQL Comment Sequence Detected',
   '942450': 'SQL Bin or Hex Encoding Identified',
   '942460': 'Meta-Character Anomaly Detection Alert - Repetitive Non-Word Characters',
@@ -302,7 +318,8 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '944260': 'Remote Command Execution: Malicious class-loading payload',
   '944300': 'Base64 encoded string matched suspicious keyword',
   '949110': 'Inbound Anomaly Score Exceeded (Total Score: %{TX.BLOCKING_INBOUND_ANOMALY_SCORE})',
-  '949111': 'Inbound Anomaly Score Exceeded in phase 1 (Total Score: %{TX.BLOCKING_INBOUND_ANOMALY_SCORE})',
+  '949111':
+    'Inbound Anomaly Score Exceeded in phase 1 (Total Score: %{TX.BLOCKING_INBOUND_ANOMALY_SCORE})',
   '950100': 'The Application Returned a 500-Level Status Code',
   '950130': 'Directory Listing',
   '950140': 'CGI source code leakage',
@@ -345,7 +362,7 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '955190': 'NGHshell web shell',
   '955200': 'SimAttacker web shell',
   '955210': 'Unknown web shell',
-  '955220': 'lama\'s\'hell web shell',
+  '955220': "lama's'hell web shell",
   '955230': 'lostDC web shell',
   '955240': 'Unknown web shell',
   '955250': 'Unknown web shell',
@@ -363,8 +380,10 @@ export const CRS_RULE_MESSAGES: Record<string, string> = {
   '956100': 'RUBY Information Leakage',
   '956110': 'Ruby source code leakage',
   '959100': 'Outbound Anomaly Score Exceeded (Total Score: %{tx.blocking_outbound_anomaly_score})',
-  '959101': 'Outbound Anomaly Score Exceeded in phase 3 (Total Score: %{tx.blocking_outbound_anomaly_score})',
-  '980170': 'Anomaly Scores:  (Inbound Scores: blocking=%{tx.blocking_inbound_anomaly_score}, detection=%{tx.detection_inbound_anomaly_score}, per_pl=%{tx.inbound_anomaly_score_pl1}-%{tx.inbound_anomaly_score_pl2}-%{tx.inbound_anomaly_score_pl3}-%{tx.inbound_anomaly_score_pl4}, threshold=%{tx.inbound_anomaly_score_threshold}) -  (Outbound Scores: blocking=%{tx.blocking_outbound_anomaly_score}, detection=%{tx.detection_outbound_anomaly_score}, per_pl=%{tx.outbound_anomaly_score_pl1}-%{tx.outbound_anomaly_score_pl2}-%{tx.outbound_anomaly_score_pl3}-%{tx.outbound_anomaly_score_pl4}, threshold=%{tx.outbound_anomaly_score_threshold}) -  (SQLI=%{tx.sql_injection_score}, XSS=%{tx.xss_score}, RFI=%{tx.rfi_score}, LFI=%{tx.lfi_score}, RCE=%{tx.rce_score}, PHPI=%{tx.php_injection_score}, HTTP=%{tx.http_violation_score}, SESS=%{tx.session_fixation_score}, COMBINED_SCORE=%{tx.anomaly_score})',
+  '959101':
+    'Outbound Anomaly Score Exceeded in phase 3 (Total Score: %{tx.blocking_outbound_anomaly_score})',
+  '980170':
+    'Anomaly Scores:  (Inbound Scores: blocking=%{tx.blocking_inbound_anomaly_score}, detection=%{tx.detection_inbound_anomaly_score}, per_pl=%{tx.inbound_anomaly_score_pl1}-%{tx.inbound_anomaly_score_pl2}-%{tx.inbound_anomaly_score_pl3}-%{tx.inbound_anomaly_score_pl4}, threshold=%{tx.inbound_anomaly_score_threshold}) -  (Outbound Scores: blocking=%{tx.blocking_outbound_anomaly_score}, detection=%{tx.detection_outbound_anomaly_score}, per_pl=%{tx.outbound_anomaly_score_pl1}-%{tx.outbound_anomaly_score_pl2}-%{tx.outbound_anomaly_score_pl3}-%{tx.outbound_anomaly_score_pl4}, threshold=%{tx.outbound_anomaly_score_threshold}) -  (SQLI=%{tx.sql_injection_score}, XSS=%{tx.xss_score}, RFI=%{tx.rfi_score}, LFI=%{tx.lfi_score}, RCE=%{tx.rce_score}, PHPI=%{tx.php_injection_score}, HTTP=%{tx.http_violation_score}, SESS=%{tx.session_fixation_score}, COMBINED_SCORE=%{tx.anomaly_score})',
 };
 
 export function crsRuleMessage(ruleId: string): string {

@@ -528,9 +528,7 @@ describe('rule messages', () => {
   });
 
   it('keeps only rules that logged a Coraza warning for the same request', () => {
-    const warning = zapEnvelope(
-      crsWarning('921230', 'HTTP Range Header detected', 'req-synth-1')
-    );
+    const warning = zapEnvelope(crsWarning('921230', 'HTTP Range Header detected', 'req-synth-1'));
     const block = zapEnvelope(corazaWarning(coreBlock({ matches: MATCHES_NO_MSG })));
     const parsed = parseLogText(`${warning}\n${block}`);
     const rows = logRows(parsed);
@@ -543,9 +541,7 @@ describe('rule messages', () => {
   });
 
   it('does not use a Coraza warning from a different request id', () => {
-    const warning = zapEnvelope(
-      crsWarning('921230', 'HTTP Range Header detected', 'req-other')
-    );
+    const warning = zapEnvelope(crsWarning('921230', 'HTTP Range Header detected', 'req-other'));
     const block = `${TIMESTAMP} ${JSON.stringify(coreBlock({ matches: MATCHES_NO_MSG }))}`;
     const rows = logRows(parseLogText(`${warning}\n${block}`));
     expect(rows.map(row => row.ruleId)).toEqual(['921230', '920170']);
