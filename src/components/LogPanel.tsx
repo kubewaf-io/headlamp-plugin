@@ -72,18 +72,18 @@ const NOWRAP_CELL = {
   whiteSpace: 'nowrap',
 } as const;
 
-const FILTER_FIELD_SX = {
-  minWidth: 0,
-  width: '100%',
-  '& .MuiInputBase-input': {
-    py: 0.5,
-    px: 0.75,
-    fontSize: '0.75rem',
-  },
-  '& .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'divider',
-  },
-} as const;
+const FILTER_FIELD_WIDTH: Record<LogFilterColumn, number> = {
+  time: 168,
+  action: 112,
+  rule: 112,
+  severity: 120,
+  message: 180,
+  method: 112,
+  uri: 160,
+  variable: 148,
+  client: 140,
+  pod: 160,
+};
 
 interface PodView {
   name: string;
@@ -351,6 +351,52 @@ export function LogPanel({
           {logError}
         </Alert>
       )}
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 1,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          mb: 1,
+        }}
+      >
+        {LOG_FILTER_COLUMNS.map(column =>
+          column === 'action' ? (
+            <FormControl
+              key={column}
+              size="small"
+              sx={{ width: FILTER_FIELD_WIDTH[column], flex: '0 0 auto' }}
+            >
+              <InputLabel id="kubewaf-filter-action" shrink>
+                Action
+              </InputLabel>
+              <Select
+                labelId="kubewaf-filter-action"
+                label="Action"
+                displayEmpty
+                notched
+                value={columnFilters.action}
+                inputProps={{ 'aria-label': 'Filter Action' }}
+                onChange={event => setColumnFilter('action', event.target.value)}
+              >
+                <MenuItem value="">All</MenuItem>
+                <MenuItem value="block">Block</MenuItem>
+                <MenuItem value="detect">Detect</MenuItem>
+              </Select>
+            </FormControl>
+          ) : (
+            <TextField
+              key={column}
+              size="small"
+              label={LOG_FILTER_LABELS[column]}
+              value={columnFilters[column]}
+              inputProps={{ 'aria-label': `Filter ${LOG_FILTER_LABELS[column]}` }}
+              onChange={event => setColumnFilter(column, event.target.value)}
+              sx={{ width: FILTER_FIELD_WIDTH[column], flex: '0 0 auto' }}
+            />
+          )
+        )}
+      </Box>
       {hasActiveLogFilters(columnFilters) && (
         <Box
           sx={{
@@ -388,40 +434,6 @@ export function LogPanel({
             <TableRow>
               {LOG_FILTER_COLUMNS.map(column => (
                 <TableCell key={column}>{LOG_FILTER_LABELS[column]}</TableCell>
-              ))}
-              <TableCell />
-            </TableRow>
-            <TableRow>
-              {LOG_FILTER_COLUMNS.map(column => (
-                <TableCell key={`${column}-filter`} sx={{ py: 0.5, verticalAlign: 'middle' }}>
-                  {column === 'action' ? (
-                    <Select
-                      size="small"
-                      displayEmpty
-                      fullWidth
-                      value={columnFilters.action}
-                      inputProps={{ 'aria-label': 'Filter Action' }}
-                      onChange={event => setColumnFilter('action', event.target.value)}
-                      sx={{
-                        fontSize: '0.75rem',
-                        '& .MuiSelect-select': { py: 0.5, px: 0.75 },
-                      }}
-                    >
-                      <MenuItem value="">All</MenuItem>
-                      <MenuItem value="block">Block</MenuItem>
-                      <MenuItem value="detect">Detect</MenuItem>
-                    </Select>
-                  ) : (
-                    <TextField
-                      size="small"
-                      value={columnFilters[column]}
-                      placeholder={LOG_FILTER_LABELS[column]}
-                      inputProps={{ 'aria-label': `Filter ${LOG_FILTER_LABELS[column]}` }}
-                      onChange={event => setColumnFilter(column, event.target.value)}
-                      sx={FILTER_FIELD_SX}
-                    />
-                  )}
-                </TableCell>
               ))}
               <TableCell />
             </TableRow>

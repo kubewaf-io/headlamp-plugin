@@ -73,7 +73,7 @@ export function PolicyGraph({
     .join(' · ');
   return (
     <SectionBox title="How this policy is built">
-      <Box sx={{ display: 'grid', gap: 0.25, justifyItems: 'center' }}>
+      <Box sx={{ display: 'grid', gap: 1.25, justifyItems: 'center' }}>
         <NodeRow>
           {targets.length === 0 ? (
             <FlowNode
@@ -357,7 +357,7 @@ function NodeRow({ children }: { children: ReactNode }) {
       sx={{
         display: 'flex',
         flexWrap: 'wrap',
-        gap: 1.25,
+        gap: 1.5,
         justifyContent: 'center',
         alignItems: 'stretch',
         width: '100%',
@@ -372,7 +372,7 @@ function DownArrow() {
   const theme = useTheme();
   return (
     <Box
-      sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 20 }}
+      sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 24 }}
       aria-hidden="true"
     >
       <Box sx={{ width: '1px', flex: 1, bgcolor: 'divider' }} />
