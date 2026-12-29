@@ -38,13 +38,7 @@ import {
 } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { isKubeWafLogLine, LogRow, logRows, matchesScope, parseLogText } from '../logic/blocklog';
-import {
-  discoverScope,
-  envoyContainer,
-  ObjectNameRef,
-  scopeSummary,
-  selectProxyPods,
-} from '../logic/dataplane';
+import { discoverScope, envoyContainer, ObjectNameRef, selectProxyPods } from '../logic/dataplane';
 import {
   dedupeLines,
   formatLogError,
@@ -53,6 +47,18 @@ import {
   podLogPath,
   podLogQuery,
 } from '../logic/logfetch';
+import {
+  activeLogFilters,
+  emptyLogColumnFilters,
+  filterLogRows,
+  hasActiveLogFilters,
+  LOG_FILTER_COLUMNS,
+  LOG_FILTER_LABELS,
+  logActionKind,
+  LogColumnFilters,
+  LogFilterColumn,
+  podShortName,
+} from '../logic/logfilter';
 
 const PAGE_SIZE = 10;
 
@@ -64,6 +70,19 @@ const WRAP_CELL = {
 
 const NOWRAP_CELL = {
   whiteSpace: 'nowrap',
+} as const;
+
+const FILTER_FIELD_SX = {
+  minWidth: 0,
+  width: '100%',
+  '& .MuiInputBase-input': {
+    py: 0.5,
+    px: 0.75,
+    fontSize: '0.75rem',
+  },
+  '& .MuiOutlinedInput-notchedOutline': {
+    borderColor: 'divider',
+  },
 } as const;
 
 interface PodView {
@@ -97,13 +116,11 @@ export function LogPanel({
   const [pods, podError] = K8s.ResourceClasses.Pod.useList();
   const [routes, routeError] = K8s.ResourceClasses.HTTPRoute.useList();
   const [gateways, gatewayError] = K8s.ResourceClasses.Gateway.useList();
-  const [podFilter, setPodFilter] = useState('');
   const [tailLines, setTailLines] = useState(200);
   const [sinceSeconds, setSinceSeconds] = useState(0);
   const [live, setLive] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [query, setQuery] = useState('');
-  const [actionFilter, setActionFilter] = useState('all');
+  const [columnFilters, setColumnFilters] = useState<LogColumnFilters>(emptyLogColumnFilters);
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState('');
   const [hideNoise, setHideNoise] = useState(true);
@@ -139,14 +156,11 @@ export function LogPanel({
       }),
     [discovery, gatewayName, podViews, policyNamespace, proxyName, proxyNamespace]
   );
-  const visiblePods = podFilter
-    ? selected.pods.filter(pod => `${pod.namespace}/${pod.name}` === podFilter)
-    : selected.pods;
-  const fetchKey = visiblePods
+  const fetchKey = selected.pods
     .map(pod => `${pod.namespace}/${pod.name}:${envoyContainer(pod.containers)}`)
     .join(',');
-  const podsRef = useRef(visiblePods);
-  podsRef.current = visiblePods;
+  const podsRef = useRef(selected.pods);
+  podsRef.current = selected.pods;
 
   useEffect(() => {
     if (!fetchKey) {
@@ -243,16 +257,9 @@ export function LogPanel({
     }
     return found.sort((left, right) => (right.timestamp ?? '').localeCompare(left.timestamp ?? ''));
   }, [lines, scope]);
-  const filtered = rows.filter(row => {
-    const kind = actionKind(row);
-    if (actionFilter !== 'all' && kind !== actionFilter) {
-      return false;
-    }
-    const haystack =
-      `${row.pod} ${row.ruleId} ${row.message} ${row.method} ${row.uri} ${row.host} ${row.variable} ${row.clientIp}`.toLowerCase();
-    return haystack.includes(query.trim().toLowerCase());
-  });
+  const filtered = useMemo(() => filterLogRows(rows, columnFilters), [columnFilters, rows]);
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const activeFilters = activeLogFilters(columnFilters);
   const rawText = Object.entries(lines)
     .flatMap(([pod, text]) =>
       text
@@ -272,13 +279,22 @@ export function LogPanel({
       ? 'Gateway or HTTPRoute could not be listed, so parent Gateways and GatewayClass were not read. Direct Gateway targetRefs are still used.'
       : '';
 
+  function setColumnFilter(column: LogFilterColumn, value: string) {
+    setColumnFilters(current => ({ ...current, [column]: value }));
+    setPage(0);
+  }
+
+  function clearColumnFilter(column: LogFilterColumn) {
+    setColumnFilter(column, '');
+  }
+
+  function clearAllFilters() {
+    setColumnFilters(emptyLogColumnFilters());
+    setPage(0);
+  }
+
   return (
     <SectionBox title="Data-plane logs">
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        {scopeSummary(discovery, proxyNamespace)}. Logs are read with HTTP GET and, when live is on,
-        polled every {LOG_POLL_MS / 1000}s. A WebSocket follow stream is not used. The table lists
-        kubewaf.block and kubewaf.detect summaries. Composer waf-audit records stay in the raw log.
-      </Typography>
       {podError && <Alert severity="warning">{podError.message}</Alert>}
       {gatewayApiNote && selected.pods.length === 0 && (
         <Alert severity="info" sx={{ mb: 1 }}>
@@ -291,32 +307,6 @@ export function LogPanel({
         </Alert>
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
-        <FormControl size="small" sx={{ minWidth: 220 }}>
-          <InputLabel id="kubewaf-pod-filter" shrink>
-            Pods
-          </InputLabel>
-          <Select
-            labelId="kubewaf-pod-filter"
-            label="Pods"
-            value={podFilter}
-            displayEmpty
-            notched
-            onChange={event => {
-              setPodFilter(event.target.value);
-              setPage(0);
-            }}
-          >
-            <MenuItem value="">All ({selected.pods.length})</MenuItem>
-            {selected.pods.map(pod => {
-              const id = `${pod.namespace}/${pod.name}`;
-              return (
-                <MenuItem key={id} value={id}>
-                  {id}
-                </MenuItem>
-              );
-            })}
-          </Select>
-        </FormControl>
         <FormControl size="small" sx={{ minWidth: 110 }}>
           <InputLabel id="kubewaf-tail">Tail</InputLabel>
           <Select
@@ -361,33 +351,31 @@ export function LogPanel({
           {logError}
         </Alert>
       )}
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-        <TextField
-          size="small"
-          label="Search"
-          value={query}
-          onChange={event => {
-            setQuery(event.target.value);
-            setPage(0);
+      {hasActiveLogFilters(columnFilters) && (
+        <Box
+          sx={{
+            display: 'flex',
+            gap: 0.75,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            mb: 1,
           }}
-        />
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel id="kubewaf-action">Action</InputLabel>
-          <Select
-            labelId="kubewaf-action"
-            label="Action"
-            value={actionFilter}
-            onChange={event => {
-              setActionFilter(event.target.value);
-              setPage(0);
-            }}
-          >
-            <MenuItem value="all">All</MenuItem>
-            <MenuItem value="block">Block</MenuItem>
-            <MenuItem value="detect">Detect</MenuItem>
-          </Select>
-        </FormControl>
-      </Box>
+        >
+          {activeFilters.map(filter => (
+            <Chip
+              key={filter.column}
+              size="small"
+              color="primary"
+              variant="outlined"
+              label={`${filter.label}: ${filter.value}`}
+              onDelete={() => clearColumnFilter(filter.column)}
+            />
+          ))}
+          <Button size="small" onClick={clearAllFilters}>
+            Clear filters
+          </Button>
+        </Box>
+      )}
       <TableContainer sx={{ width: '100%' }}>
         <Table
           size="small"
@@ -398,23 +386,54 @@ export function LogPanel({
         >
           <TableHead>
             <TableRow>
-              <TableCell>Time</TableCell>
-              <TableCell>Action</TableCell>
-              <TableCell>Rule</TableCell>
-              <TableCell>Severity</TableCell>
-              <TableCell>Message</TableCell>
-              <TableCell>Method</TableCell>
-              <TableCell>URI</TableCell>
-              <TableCell>Variable</TableCell>
-              <TableCell>Client</TableCell>
-              <TableCell>Pod</TableCell>
+              {LOG_FILTER_COLUMNS.map(column => (
+                <TableCell key={column}>{LOG_FILTER_LABELS[column]}</TableCell>
+              ))}
+              <TableCell />
+            </TableRow>
+            <TableRow>
+              {LOG_FILTER_COLUMNS.map(column => (
+                <TableCell key={`${column}-filter`} sx={{ py: 0.5, verticalAlign: 'middle' }}>
+                  {column === 'action' ? (
+                    <Select
+                      size="small"
+                      displayEmpty
+                      fullWidth
+                      value={columnFilters.action}
+                      inputProps={{ 'aria-label': 'Filter Action' }}
+                      onChange={event => setColumnFilter('action', event.target.value)}
+                      sx={{
+                        fontSize: '0.75rem',
+                        '& .MuiSelect-select': { py: 0.5, px: 0.75 },
+                      }}
+                    >
+                      <MenuItem value="">All</MenuItem>
+                      <MenuItem value="block">Block</MenuItem>
+                      <MenuItem value="detect">Detect</MenuItem>
+                    </Select>
+                  ) : (
+                    <TextField
+                      size="small"
+                      value={columnFilters[column]}
+                      placeholder={LOG_FILTER_LABELS[column]}
+                      inputProps={{ 'aria-label': `Filter ${LOG_FILTER_LABELS[column]}` }}
+                      onChange={event => setColumnFilter(column, event.target.value)}
+                      sx={FILTER_FIELD_SX}
+                    />
+                  )}
+                </TableCell>
+              ))}
               <TableCell />
             </TableRow>
           </TableHead>
           <TableBody>
             {pageRows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={11}>No kubeWAF block or detect lines in this tail.</TableCell>
+                <TableCell colSpan={11}>
+                  {rows.length === 0
+                    ? 'No kubeWAF block or detect lines in this tail.'
+                    : 'No rows match the current column filters.'}
+                </TableCell>
               </TableRow>
             )}
             {pageRows.map(row => (
@@ -544,11 +563,6 @@ export function LogPanel({
   );
 }
 
-function podShortName(pod: string): string {
-  const slash = pod.lastIndexOf('/');
-  return slash >= 0 ? pod.slice(slash + 1) : pod;
-}
-
 function BreakText({ text, seps }: { text: string; seps: string }) {
   if (!text) {
     return null;
@@ -567,7 +581,7 @@ function BreakText({ text, seps }: { text: string; seps: string }) {
 }
 
 function ActionChip({ event, action }: { event: string; action: string }) {
-  const kind = actionKind({ event, action });
+  const kind = logActionKind({ event, action });
   const label = kind === 'other' ? action || event || 'event' : kind;
   return (
     <Chip
@@ -576,16 +590,6 @@ function ActionChip({ event, action }: { event: string; action: string }) {
       label={label}
     />
   );
-}
-
-function actionKind(row: { event: string; action: string }): 'block' | 'detect' | 'other' {
-  if (row.event === 'kubewaf.block' || row.action === 'deny' || row.action === 'block') {
-    return 'block';
-  }
-  if (row.event === 'kubewaf.detect' || row.action === 'detect') {
-    return 'detect';
-  }
-  return 'other';
 }
 
 function asPodView(pod: {

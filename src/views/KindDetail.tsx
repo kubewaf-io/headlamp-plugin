@@ -17,7 +17,7 @@ import {
   ObjectEventList,
   SectionBox,
 } from '@kinvolk/headlamp-plugin/lib/CommonComponents';
-import { Alert, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material';
+import { Alert } from '@mui/material';
 import { useMemo, useState } from 'react';
 import { AllowedNamespacesPanel } from '../components/AllowedNamespacesPanel';
 import { ConditionStatus, MissingCrd, ObjectLink } from '../components/common';
@@ -29,7 +29,6 @@ import {
 } from '../components/CrowdSecPanel';
 import { ExclusionWizard } from '../components/ExclusionWizard';
 import { LogPanel } from '../components/LogPanel';
-import { PolicyConfigPanel } from '../components/PolicyConfigPanel';
 import { PolicyGraph, targetNodes } from '../components/PolicyGraph';
 import { RequestBodyExceptionsPanel } from '../components/RequestBodyExceptionsPanel';
 import { ScoreCard } from '../components/ScoreCard';
@@ -50,7 +49,7 @@ import {
   translatedRuleIds,
 } from '../logic/crowdsec';
 import { allowedNamespacesOf, asString, objectRefs, specOf, statusOf } from '../logic/objects';
-import { auditSummary, metricsSummary, policyConfigDiagramDetail } from '../logic/policyconfig';
+import { auditSummary, metricsSummary } from '../logic/policyconfig';
 import { diagramScores, parsePosture } from '../logic/posture';
 import { requestBodyAccessEnabled, requestBodyExceptionSummary } from '../logic/requestbody';
 import { resolvePolicy } from '../logic/resolve';
@@ -172,12 +171,9 @@ export function KindDetail({
           points={points}
           bodyAccess={requestBodyAccessEnabled(spec)}
           bodyExceptionSummary={requestBodyExceptionSummary(spec)}
-          configSummary={policyConfigDiagramDetail(spec)}
         />
       )}
-      {info.kind === 'WAFPolicy' && resolution && <ResolvedTable resolution={resolution} />}
       {info.kind === 'WAFPolicy' && <RequestBodyExceptionsPanel spec={spec} />}
-      {info.kind === 'WAFPolicy' && <PolicyConfigPanel spec={spec} />}
       {hasAccess(info.kind) && (
         <AllowedNamespacesPanel
           policy={access}
@@ -192,31 +188,13 @@ export function KindDetail({
       {info.kind === 'CrowdSecCollection' && <CrowdSecDetail spec={spec} />}
       {info.kind === 'CrowdSecCollection' && <SecLangBlock text={secLangText(status)} />}
       {info.kind === 'CrowdSecCollection' && <CollectionUsers rows={collectionUsers} />}
-      {info.kind === 'WAFPolicy' && (
-        <RefTable title="Rule set references" refs={objectRefs(spec.ruleSetRefs)} />
-      )}
-      {info.hasStatus && (
-        <SectionBox title="Conditions">
-          {rulesResolved && (
-            <Alert
-              severity={rulesResolved.status === 'True' ? 'success' : 'warning'}
-              sx={{ mb: 2 }}
-            >
-              RulesResolved is {rulesResolved.status}
-              {rulesResolved.reason ? ` (${rulesResolved.reason})` : ''}. {rulesResolved.message}
-            </Alert>
-          )}
-          {info.kind === 'CrowdSecCollection' && (
-            <Alert severity={ready?.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
-              {ready
-                ? `Ready is ${ready.status}${ready.reason ? ` (${ready.reason})` : ''}. ${
-                    ready.message || ''
-                  }`
-                : 'Ready has not been reported.'}
-            </Alert>
-          )}
-          <ConditionsTable resource={item.jsonData} showLastUpdate />
-        </SectionBox>
+      {info.hasStatus && info.kind !== 'WAFPolicy' && (
+        <ConditionsSection
+          item={item}
+          kind={info.kind}
+          rulesResolved={rulesResolved}
+          ready={ready}
+        />
       )}
       {info.kind === 'WAFPolicy' && <ScoreCard score={posture} />}
       {info.kind === 'WAFPolicy' && (
@@ -240,6 +218,14 @@ export function KindDetail({
           proxyName={asString(status.envoyProxyName)}
           gatewayName={asString(status.gatewayName)}
           onCreateExclusion={setLogRow}
+        />
+      )}
+      {info.hasStatus && info.kind === 'WAFPolicy' && (
+        <ConditionsSection
+          item={item}
+          kind={info.kind}
+          rulesResolved={rulesResolved}
+          ready={ready}
         />
       )}
       <ObjectEventList object={item} />
@@ -339,32 +325,35 @@ function summaryRows(kind: string, spec: Record<string, unknown>, status: Record
   return rows.map(row => ({ name: row.name, value: row.value }));
 }
 
-function ResolvedTable({ resolution }: { resolution: ReturnType<typeof resolvePolicy> }) {
-  const rows = [...resolution.ruleSets, ...resolution.objects];
+function ConditionsSection({
+  item,
+  kind,
+  rulesResolved,
+  ready,
+}: {
+  item: { jsonData: Parameters<typeof ConditionsTable>[0]['resource'] };
+  kind: string;
+  rulesResolved: ReturnType<typeof findCondition>;
+  ready: ReturnType<typeof findCondition>;
+}) {
   return (
-    <SectionBox title="Resolved objects">
-      <Table size="small">
-        <TableHead>
-          <TableRow>
-            <TableCell>Kind</TableCell>
-            <TableCell>Object</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell>Detail</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map(row => (
-            <TableRow key={`${row.kind}/${row.namespace}/${row.name}/${row.via}`}>
-              <TableCell>{row.kind}</TableCell>
-              <TableCell>
-                <ObjectLink kind={row.kind} namespace={row.namespace} name={row.name} />
-              </TableCell>
-              <TableCell>{row.statusText}</TableCell>
-              <TableCell>{row.detail}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+    <SectionBox title="Conditions">
+      {rulesResolved && (
+        <Alert severity={rulesResolved.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+          RulesResolved is {rulesResolved.status}
+          {rulesResolved.reason ? ` (${rulesResolved.reason})` : ''}. {rulesResolved.message}
+        </Alert>
+      )}
+      {kind === 'CrowdSecCollection' && (
+        <Alert severity={ready?.status === 'True' ? 'success' : 'warning'} sx={{ mb: 2 }}>
+          {ready
+            ? `Ready is ${ready.status}${ready.reason ? ` (${ready.reason})` : ''}. ${
+                ready.message || ''
+              }`
+            : 'Ready has not been reported.'}
+        </Alert>
+      )}
+      <ConditionsTable resource={item.jsonData} showLastUpdate />
     </SectionBox>
   );
 }
