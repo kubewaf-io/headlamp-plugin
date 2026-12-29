@@ -11,9 +11,6 @@
 import { asRecord, asString } from './objects';
 import { AuditEngine, AuditSpec, LoggingSpec, MetricsSpec } from './types';
 
-/** Composer version that accepts SecAuditLogType envoy and the metrics keys. */
-export const COMPOSER_AUDIT_METRICS_MIN = '0.18';
-
 const AUDIT_ENGINES: AuditEngine[] = ['Off', 'RelevantOnly', 'On'];
 const AUDIT_PARTS = /^[AHKZ]{1,16}$/;
 
@@ -126,7 +123,7 @@ export function metricsView(spec: Record<string, unknown>): MetricsView {
   };
 }
 
-/** Compact audit label for summary rows and the policy diagram. */
+/** Compact audit label for summary rows. */
 export function auditSummary(spec: Record<string, unknown>): string {
   const view = auditView(spec);
   if (!view.parts) {
@@ -149,21 +146,4 @@ export function metricsSummary(spec: Record<string, unknown>): string {
     parts.push('matched rules metadata');
   }
   return parts.join(', ');
-}
-
-/** Diagram detail when audit or metrics leave the default. */
-export function policyConfigDiagramDetail(spec: Record<string, unknown>): string {
-  const bits: string[] = [];
-  const audit = auditView(spec);
-  if (audit.enabled) {
-    bits.push(`audit ${audit.engine}`);
-  }
-  if (metricsView(spec).enabled) {
-    bits.push('metrics on');
-  }
-  return bits.join(' · ');
-}
-
-export function needsComposer018(spec: Record<string, unknown>): boolean {
-  return auditEnabled(spec) || metricsView(spec).enabled;
 }

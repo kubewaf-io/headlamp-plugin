@@ -14,7 +14,7 @@ import { Alert, Box, Link as MuiLink } from '@mui/material';
 import { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { detailRouteForKind, KindInfo } from '../kinds';
-import { Condition, conditionLabel, conditionTone, Tone } from '../logic/conditions';
+import { Condition, conditionLabel, conditionTone } from '../logic/conditions';
 
 /** Headlamp pages for kinds this plugin does not own. */
 const HEADLAMP_KIND_ROUTES: Record<string, string> = {
@@ -75,10 +75,6 @@ export function ConditionStatus({
       {conditionLabel(condition, missing)}
     </StatusLabel>
   );
-}
-
-export function ToneLabel({ tone, children }: { tone: Tone; children: string }) {
-  return <StatusLabel status={tone}>{children}</StatusLabel>;
 }
 
 export function ObjectLink({

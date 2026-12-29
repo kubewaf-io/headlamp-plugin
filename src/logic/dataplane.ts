@@ -276,20 +276,6 @@ export function selectProxyPods<T extends PodIdentity>(
   return { pods: selected, notes };
 }
 
-export function scopeSummary(scope: Discovery, proxyNamespace?: string): string {
-  const gates = scope.gateways.map(item => `${item.namespace}/${item.name}`).join(', ');
-  const routes = scope.routes.map(item => `${item.namespace}/${item.name}`).join(', ');
-  const classes = scope.gatewayClasses.join(', ');
-  return [
-    gates ? `Gateways ${gates}` : 'No Gateway',
-    routes ? `HTTPRoutes ${routes}` : '',
-    classes ? `GatewayClass ${classes}` : '',
-    proxyNamespace ? `status proxy namespace ${proxyNamespace}` : '',
-  ]
-    .filter(Boolean)
-    .join('. ');
-}
-
 function isEnvoyPod(pod: PodIdentity): boolean {
   const labels = pod.labels;
   return (

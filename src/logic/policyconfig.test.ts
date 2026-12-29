@@ -16,11 +16,9 @@ import {
   auditView,
   metricsSummary,
   metricsView,
-  needsComposer018,
   parseAudit,
   parseLogging,
   parseMetrics,
-  policyConfigDiagramDetail,
 } from './policyconfig';
 import { WAFPolicySpec } from './types';
 
@@ -52,8 +50,6 @@ describe('WAFPolicy logging.audit and metrics', () => {
     });
     expect(auditSummary({})).toBe('Off');
     expect(metricsSummary({})).toBe('Off');
-    expect(needsComposer018({})).toBe(false);
-    expect(policyConfigDiagramDetail({})).toBe('');
   });
 
   it('treats an explicit Off engine as disabled even when parts are set', () => {
@@ -61,8 +57,6 @@ describe('WAFPolicy logging.audit and metrics', () => {
     expect(auditEngineOf(spec)).toBe('Off');
     expect(auditEnabled(spec)).toBe(false);
     expect(auditSummary(spec)).toBe('Off · AHKZ');
-    expect(needsComposer018(spec)).toBe(false);
-    expect(policyConfigDiagramDetail(spec)).toBe('');
   });
 
   it('reads RelevantOnly and On, including optional parts', () => {
@@ -100,16 +94,6 @@ describe('WAFPolicy logging.audit and metrics', () => {
       enabled: false,
     });
     expect(metricsSummary({ metrics: { ruleMatches: false } })).toBe('Off');
-  });
-
-  it('requires composer 0.18 when audit or either metrics flag is on', () => {
-    expect(needsComposer018(enabled as Record<string, unknown>)).toBe(true);
-    expect(needsComposer018({ logging: { audit: { engine: 'On' } } })).toBe(true);
-    expect(needsComposer018({ metrics: { matchedRulesMetadata: true } })).toBe(true);
-    expect(policyConfigDiagramDetail(enabled as Record<string, unknown>)).toBe(
-      'audit RelevantOnly · metrics on'
-    );
-    expect(policyConfigDiagramDetail({ metrics: { ruleMatches: true } })).toBe('metrics on');
   });
 
   it('accepts A, H, K, and Z parts and rejects other letters', () => {
