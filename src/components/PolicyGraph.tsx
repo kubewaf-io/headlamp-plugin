@@ -152,17 +152,6 @@ export function PolicyGraph({
           ))
         )}
       </Box>
-      {points && points.other.length > 0 && (
-        <Box sx={{ mt: 1.5 }}>
-          <Typography variant="subtitle2">Other findings</Typography>
-          {points.other.map((item, index) => (
-            <Typography key={`${item.reason}-${index}`} variant="body2" color="text.secondary">
-              {formatPoints(item.points)}
-              {item.ruleId ? ` rule ${item.ruleId}` : ''} {item.reason}
-            </Typography>
-          ))}
-        </Box>
-      )}
       {resolution.issues.length > 0 && (
         <Box sx={{ mt: 1.5 }}>
           {resolution.issues.slice(0, 6).map(issue => (
