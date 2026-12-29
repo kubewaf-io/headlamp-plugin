@@ -31,6 +31,8 @@ npm run tsc
 npm run build
 ```
 
+Type-checking uses TypeScript 7 (`tsc` reports 7.1.2). Headlamp lint still loads the classic compiler API through `require("typescript")`, and TypeScript 7.1 does not provide that API on the default export. The project therefore installs the official compatibility package as `typescript` (`@typescript/typescript6`, which re-exports the TypeScript 6.0 API) and TypeScript 7.1.2 as `@typescript/native`, which supplies the `tsc` binary.
+
 `npm start` runs the plugin development server against a Headlamp process.
 
 ## Install into Headlamp
