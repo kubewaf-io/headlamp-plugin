@@ -72,19 +72,6 @@ const NOWRAP_CELL = {
   whiteSpace: 'nowrap',
 } as const;
 
-const FILTER_FIELD_WIDTH: Record<LogFilterColumn, number> = {
-  time: 168,
-  action: 112,
-  rule: 112,
-  severity: 120,
-  message: 180,
-  method: 112,
-  uri: 160,
-  variable: 148,
-  client: 140,
-  pod: 160,
-};
-
 interface PodView {
   name: string;
   namespace: string;
@@ -121,6 +108,8 @@ export function LogPanel({
   const [live, setLive] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
   const [columnFilters, setColumnFilters] = useState<LogColumnFilters>(emptyLogColumnFilters);
+  const [draftColumn, setDraftColumn] = useState<LogFilterColumn | ''>('');
+  const [draftValue, setDraftValue] = useState('');
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState('');
   const [hideNoise, setHideNoise] = useState(true);
@@ -290,7 +279,17 @@ export function LogPanel({
 
   function clearAllFilters() {
     setColumnFilters(emptyLogColumnFilters());
+    setDraftValue('');
     setPage(0);
+  }
+
+  function addDraftFilter() {
+    const value = draftValue.trim();
+    if (!draftColumn || !value) {
+      return;
+    }
+    setColumnFilter(draftColumn, value);
+    setDraftValue('');
   }
 
   return (
@@ -345,58 +344,84 @@ export function LogPanel({
           {updated ? `Updated ${updated.toLocaleTimeString()}` : 'Not loaded'}
           {live ? '. Live polling.' : '. Live is off.'}
         </Typography>
+        <FormControl size="small" sx={{ minWidth: 140 }}>
+          <InputLabel id="kubewaf-filter-column" shrink>
+            Filter column
+          </InputLabel>
+          <Select
+            labelId="kubewaf-filter-column"
+            label="Filter column"
+            displayEmpty
+            notched
+            value={draftColumn}
+            inputProps={{ 'aria-label': 'Filter column' }}
+            onChange={event => {
+              setDraftColumn(event.target.value as LogFilterColumn | '');
+              setDraftValue('');
+            }}
+          >
+            <MenuItem value="">
+              <em>Choose column</em>
+            </MenuItem>
+            {LOG_FILTER_COLUMNS.map(column => (
+              <MenuItem key={column} value={column}>
+                {LOG_FILTER_LABELS[column]}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        {draftColumn === 'action' ? (
+          <FormControl size="small" sx={{ minWidth: 120 }}>
+            <InputLabel id="kubewaf-filter-value" shrink>
+              Value
+            </InputLabel>
+            <Select
+              labelId="kubewaf-filter-value"
+              label="Value"
+              displayEmpty
+              notched
+              value={draftValue}
+              inputProps={{ 'aria-label': 'Filter value' }}
+              onChange={event => setDraftValue(event.target.value)}
+            >
+              <MenuItem value="">
+                <em>Choose value</em>
+              </MenuItem>
+              <MenuItem value="block">Block</MenuItem>
+              <MenuItem value="detect">Detect</MenuItem>
+            </Select>
+          </FormControl>
+        ) : (
+          <TextField
+            size="small"
+            label="Value"
+            value={draftValue}
+            disabled={!draftColumn}
+            placeholder={draftColumn ? LOG_FILTER_LABELS[draftColumn] : 'Pick a column first'}
+            inputProps={{ 'aria-label': 'Filter value' }}
+            onChange={event => setDraftValue(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                addDraftFilter();
+              }
+            }}
+            sx={{ minWidth: 180 }}
+          />
+        )}
+        <Button
+          variant="outlined"
+          disabled={!draftColumn || !draftValue.trim()}
+          onClick={addDraftFilter}
+        >
+          Add filter
+        </Button>
       </Box>
       {logError && (
         <Alert severity="error" sx={{ mb: 1, whiteSpace: 'pre-wrap' }}>
           {logError}
         </Alert>
       )}
-      <Box
-        sx={{
-          display: 'flex',
-          gap: 1,
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          mb: 1,
-        }}
-      >
-        {LOG_FILTER_COLUMNS.map(column =>
-          column === 'action' ? (
-            <FormControl
-              key={column}
-              size="small"
-              sx={{ width: FILTER_FIELD_WIDTH[column], flex: '0 0 auto' }}
-            >
-              <InputLabel id="kubewaf-filter-action" shrink>
-                Action
-              </InputLabel>
-              <Select
-                labelId="kubewaf-filter-action"
-                label="Action"
-                displayEmpty
-                notched
-                value={columnFilters.action}
-                inputProps={{ 'aria-label': 'Filter Action' }}
-                onChange={event => setColumnFilter('action', event.target.value)}
-              >
-                <MenuItem value="">All</MenuItem>
-                <MenuItem value="block">Block</MenuItem>
-                <MenuItem value="detect">Detect</MenuItem>
-              </Select>
-            </FormControl>
-          ) : (
-            <TextField
-              key={column}
-              size="small"
-              label={LOG_FILTER_LABELS[column]}
-              value={columnFilters[column]}
-              inputProps={{ 'aria-label': `Filter ${LOG_FILTER_LABELS[column]}` }}
-              onChange={event => setColumnFilter(column, event.target.value)}
-              sx={{ width: FILTER_FIELD_WIDTH[column], flex: '0 0 auto' }}
-            />
-          )
-        )}
-      </Box>
       {hasActiveLogFilters(columnFilters) && (
         <Box
           sx={{
